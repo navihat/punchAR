@@ -1,0 +1,38 @@
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+// Dev tool: plays the level by itself (press P to toggle). Strikes each target with the right
+// hand and kind once it is deep enough into the hit zone, missing on purpose with missChance.
+// Goes through GameManager.OnStrike like any other strike source. Use it to test HUD, scoring
+// and level files without a webcam.
+public class AutoPlayer : MonoBehaviour
+{
+    public GameManager gameManager;
+    public StrikeJudge judge;
+    public bool active;
+    [Range(0f, 1f)] public float missChance = 0.1f;
+    [Tooltip("0 = strike at the far edge of the hit zone, 1 = at the near edge.")]
+    [Range(0f, 1f)] public float strikeDepth = 0.5f;
+
+    readonly System.Collections.Generic.HashSet<Target> decided = new System.Collections.Generic.HashSet<Target>();
+
+    void Update()
+    {
+        var kb = Keyboard.current;
+        if (kb != null && kb.pKey.wasPressedThisFrame)
+        {
+            active = !active;
+            Debug.Log($"[AutoPlayer] {(active ? "on" : "off")}");
+        }
+        if (!active || gameManager == null || judge == null) return;
+
+        float strikeZ = Mathf.Lerp(judge.hitZoneFarZ, judge.hitZoneNearZ, strikeDepth);
+        foreach (var t in Target.Active.ToArray())
+        {
+            if (t.Resolved || decided.Contains(t) || t.transform.position.z > strikeZ) continue;
+            decided.Add(t);
+            if (Random.value >= missChance) gameManager.OnStrike(t.Hand, t.Kind);
+        }
+        decided.RemoveWhere(t => t == null);
+    }
+}

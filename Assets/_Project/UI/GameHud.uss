@@ -1,0 +1,258 @@
+/* Game HUD — frosted glass panels over the webcam / game view. Layout at 1920x1080 reference. */
+
+.root {
+    flex-grow: 1;
+}
+
+/* ---------- shared ---------- */
+.glass {
+    background-color: rgba(255, 255, 255, 0.55);
+    border-width: 2px;
+    border-color: rgba(255, 255, 255, 0.9);
+    border-radius: 24px;
+}
+
+.caption {
+    color: rgb(72, 82, 108);
+    font-size: 16px;
+    letter-spacing: 6px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    margin: 0;
+    padding: 0;
+}
+
+.value {
+    color: rgb(32, 40, 62);
+    font-size: 40px;
+    letter-spacing: 3px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    margin: 0;
+    padding: 0;
+}
+
+.value.big {
+    font-size: 54px;
+}
+
+.divider {
+    height: 2px;
+    background-color: rgba(72, 82, 108, 0.22);
+    margin: 10px 8px;
+}
+
+.hidden {
+    display: none;
+}
+
+/* ---------- top bar ---------- */
+.top-bar {
+    position: absolute;
+    top: 24px;
+    left: 24%;
+    right: 24%;
+    padding: 10px 28px 16px 28px;
+}
+
+.progress-track {
+    height: 18px;
+    margin-top: 8px;
+    border-radius: 9px;
+    background-color: rgba(40, 50, 80, 0.14);
+    overflow: hidden;
+}
+
+.progress-fill {
+    width: 0%;
+    height: 100%;
+    border-radius: 9px;
+    background-color: rgb(255, 136, 30);
+}
+
+/* ---------- side panels ---------- */
+.side-panel {
+    position: absolute;
+    top: 150px;
+    width: 250px;
+    padding: 18px 16px;
+}
+
+.left {
+    left: 48px;
+}
+
+.right {
+    right: 48px;
+}
+
+.stat {
+    align-items: center;
+    margin: 6px 0;
+    flex-grow: 1;
+}
+
+.stat-main {
+    background-color: rgba(255, 255, 255, 0.65);
+    border-radius: 16px;
+    padding: 10px 4px;
+}
+
+.rating {
+    color: rgb(255, 136, 30);
+    font-size: 20px;
+    letter-spacing: 5px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    margin-top: 4px;
+}
+
+.info-title {
+    color: rgb(32, 40, 62);
+    font-size: 22px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.info-sub {
+    color: rgb(92, 102, 128);
+    font-size: 17px;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+.legend-row {
+    flex-direction: row;
+    align-items: center;
+    margin: 4px 12px;
+}
+
+.swatch {
+    width: 20px;
+    height: 20px;
+    border-radius: 10px;
+    margin-right: 12px;
+    border-width: 2px;
+    border-color: rgba(255, 255, 255, 0.95);
+}
+
+.legend-text {
+    color: rgb(32, 40, 62);
+    font-size: 18px;
+    margin: 0;
+    padding: 0;
+}
+
+/* ---------- big combo ---------- */
+.combo-banner {
+    position: absolute;
+    bottom: 40px;
+    left: 0;
+    right: 0;
+    align-items: center;
+    transition-property: scale, opacity;
+    transition-duration: 0.12s, 0.35s;
+    transition-timing-function: ease-out-back, ease-out;
+}
+
+.combo-banner.pop {
+    scale: 1.22 1.22;
+}
+
+.combo-banner.faded {
+    opacity: 0;
+}
+
+.combo-number {
+    color: rgb(255, 255, 255);
+    font-size: 120px;
+    -unity-font-style: bold;
+    -unity-text-outline-width: 2px;
+    -unity-text-outline-color: rgba(28, 36, 64, 0.55);
+    text-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+    margin: 0;
+    padding: 0;
+}
+
+.combo-word {
+    color: rgb(255, 255, 255);
+    font-size: 44px;
+    letter-spacing: 26px;
+    -unity-font-style: bold;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: rgba(28, 36, 64, 0.5);
+    text-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+    margin: -12px 0 0 26px;
+}
+
+.combo-rating {
+    color: rgb(255, 214, 130);
+    font-size: 30px;
+    letter-spacing: 12px;
+    -unity-font-style: bold;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+    margin-top: 2px;
+}
+
+/* ---------- floating labels ---------- */
+.float-layer {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.float-label {
+    position: absolute;
+    font-size: 56px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: rgba(40, 24, 0, 0.6);
+    text-shadow: 0 3px 8px rgba(0, 0, 0, 0.35);
+    width: 300px;
+    margin-left: -150px;
+    margin-top: -40px;
+}
+
+.float-points {
+    color: rgb(255, 168, 36);
+}
+
+.float-miss {
+    color: rgb(255, 92, 92);
+    font-size: 40px;
+    letter-spacing: 6px;
+}
+
+/* ---------- result card ---------- */
+.result {
+    position: absolute;
+    top: 22%;
+    left: 34%;
+    right: 34%;
+    padding: 28px 32px;
+    background-color: rgba(255, 255, 255, 0.78);
+}
+
+.result-title {
+    color: rgb(255, 136, 30);
+    font-size: 40px;
+    letter-spacing: 8px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+}
+
+.result-row {
+    flex-direction: row;
+    margin-top: 10px;
+}
+
+.hint {
+    color: rgb(92, 102, 128);
+    font-size: 18px;
+    margin-top: 18px;
+    -unity-text-align: middle-center;
+}

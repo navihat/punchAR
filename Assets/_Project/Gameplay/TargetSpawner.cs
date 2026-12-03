@@ -1,7 +1,10 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
 
-// The launcher: spawns one target every spawnIntervalMs on a random side (left/right lane)
-// and flies it toward the camera. One target per interval, so targets never overlap.
+// The launcher. Two modes:
+//   - levelFile set: launches targets on the schedule in the level JSON (see LevelData).
+//   - levelFile empty: one target every spawnIntervalMs on a random side (endless practice).
 public class TargetSpawner : MonoBehaviour
 {
     [Header("Refs")]
@@ -11,10 +14,15 @@ public class TargetSpawner : MonoBehaviour
     [Tooltip("Material for the fallback cube; tinted per kind.")]
     public Material targetMaterial;
 
-    [Header("Rhythm")]
+    [Header("Level")]
+    [Tooltip("Level JSON (Assets/_Project/Gameplay/Levels/). Empty = random endless mode.")]
+    public TextAsset levelFile;
     public bool spawnOnStart = true;
+
+    [Header("Random mode")]
     public int spawnIntervalMs = 1000;
     public float speed = 5f;            // world units per second
+    public string[] kinds = { StrikeKinds.PunchStraight };
 
     [Header("Lanes (world space)")]
     public float spawnZ = 25f;
@@ -22,33 +30,95 @@ public class TargetSpawner : MonoBehaviour
     public float laneY = 1.3f;
     public float targetSize = 0.35f;
 
-    [Header("Kinds to spawn")]
-    public string[] kinds = { StrikeKinds.PunchStraight };
+    [Header("Colors per kind")]
     public Color punchColor = new Color(1f, 0.55f, 0.1f);
     public Color blockColor = new Color(0.2f, 0.5f, 1f);
     public Color openPalmColor = new Color(0.2f, 0.85f, 0.35f);
 
-    float nextSpawnTime;
+    public LevelData Level { get; private set; }
+    public bool Running { get; private set; }
+    public bool Finished { get; private set; }
+    public float ClockMs { get; private set; }      // level time; negative during lead-in
+
+    // 0..1 through the level (random mode: always 0).
+    public float Progress => Level == null || Level.DurationMs <= 0 ? 0f : Mathf.Clamp01(ClockMs / Level.DurationMs);
+
+    public event Action LevelStarted;
+    public event Action LevelFinished;
+
+    readonly List<(float spawnMs, LevelNote note)> queue = new List<(float, LevelNote)>();
+    int nextNote;
+    float nextRandomSpawn;
     MaterialPropertyBlock block;
     static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
-    public bool Running { get; set; }
-
     void Start()
     {
-        Running = spawnOnStart;
-        nextSpawnTime = Time.time + spawnIntervalMs / 1000f;
+        if (levelFile != null) Level = LevelData.FromJson(levelFile.text);
+        if (spawnOnStart) StartLevel();
+    }
+
+    public void StartLevel()
+    {
+        foreach (var t in Target.Active.ToArray()) Destroy(t.gameObject);
+        Finished = false;
+        Running = true;
+        nextNote = 0;
+        queue.Clear();
+
+        if (Level != null)
+        {
+            float zoneZ = judge != null ? (judge.hitZoneNearZ + judge.hitZoneFarZ) / 2f : 0f;
+            float minSpawn = 0f;
+            foreach (var n in Level.notes)
+            {
+                float travelMs = (spawnZ - zoneZ) / n.speed * 1000f;
+                float s = n.t - travelMs;
+                queue.Add((s, n));
+                minSpawn = Mathf.Min(minSpawn, s);
+            }
+            queue.Sort((a, b) => a.spawnMs.CompareTo(b.spawnMs));
+            ClockMs = minSpawn;   // lead-in so the first target can arrive on time
+        }
+        else
+        {
+            ClockMs = 0f;
+            nextRandomSpawn = spawnIntervalMs;
+        }
+        LevelStarted?.Invoke();
     }
 
     void Update()
     {
-        if (!Running || Time.time < nextSpawnTime) return;
-        nextSpawnTime += spawnIntervalMs / 1000f;
-        Spawn(Random.value < 0.5f ? StrikeKinds.Left : StrikeKinds.Right,
-              kinds.Length > 0 ? kinds[Random.Range(0, kinds.Length)] : StrikeKinds.PunchStraight);
+        if (!Running) return;
+        ClockMs += Time.deltaTime * 1000f;
+
+        if (Level == null)
+        {
+            if (ClockMs < nextRandomSpawn) return;
+            nextRandomSpawn += spawnIntervalMs;
+            Spawn(UnityEngine.Random.value < 0.5f ? StrikeKinds.Left : StrikeKinds.Right,
+                  kinds.Length > 0 ? kinds[UnityEngine.Random.Range(0, kinds.Length)] : StrikeKinds.PunchStraight,
+                  speed);
+            return;
+        }
+
+        while (nextNote < queue.Count && ClockMs >= queue[nextNote].spawnMs)
+        {
+            var n = queue[nextNote].note;
+            Spawn(n.hand, n.kind, n.speed);
+            nextNote++;
+        }
+
+        if (nextNote >= queue.Count && Target.Active.Count == 0 && ClockMs >= Level.DurationMs)
+        {
+            Running = false;
+            Finished = true;
+            LevelFinished?.Invoke();
+        }
     }
 
-    public Target Spawn(string hand, string kind)
+    public Target Spawn(string hand, string kind, float speed)
     {
         float x = hand == StrikeKinds.Left ? -laneX : laneX;
         var pos = new Vector3(x, laneY, spawnZ);
@@ -78,7 +148,7 @@ public class TargetSpawner : MonoBehaviour
         return t;
     }
 
-    Color ColorFor(string kind) => kind switch
+    public Color ColorFor(string kind) => kind switch
     {
         StrikeKinds.Block => blockColor,
         StrikeKinds.OpenPalm => openPalmColor,
