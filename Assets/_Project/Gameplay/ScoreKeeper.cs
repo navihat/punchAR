@@ -20,12 +20,15 @@ public class ScoreKeeper : MonoBehaviour
     // Share of targets broken (hits / (hits + misses)), shared metric with Thái and Duy.
     public float HitRate => Hits + Misses == 0 ? 0f : (float)Hits / (Hits + Misses);
 
-    public void Register(StrikeResult r)
+    // Returns points gained (0 unless Hit).
+    public int Register(StrikeResult r)
     {
+        int gained = 0;
         switch (r)
         {
             case StrikeResult.Hit:
-                Score += basePoints * Multiplier;
+                gained = basePoints * Multiplier;
+                Score += gained;
                 Combo++;
                 Hits++;
                 if (Combo > BestCombo) BestCombo = Combo;
@@ -40,6 +43,7 @@ public class ScoreKeeper : MonoBehaviour
                 Combo = 0;
                 break;
         }
+        return gained;
     }
 
     public void ResetAll()

@@ -1,0 +1,69 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <ui:Style src="project://database/Assets/_Project/UI/GameHud.uss" />
+    <ui:VisualElement name="root" class="root" picking-mode="Ignore">
+
+        <!-- Top: level name + progress -->
+        <ui:VisualElement name="top-bar" class="glass top-bar" picking-mode="Ignore">
+            <ui:Label name="level-name" class="caption" text="LEVEL" />
+            <ui:VisualElement class="progress-track">
+                <ui:VisualElement name="progress-fill" class="progress-fill" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- Left: score, combo, multiplier -->
+        <ui:VisualElement name="score-panel" class="glass side-panel left" picking-mode="Ignore">
+            <ui:VisualElement class="stat stat-main">
+                <ui:Label class="caption" text="SCORE" />
+                <ui:Label name="score" class="value big" text="0" />
+            </ui:VisualElement>
+            <ui:VisualElement class="stat">
+                <ui:Label class="caption" text="COMBO" />
+                <ui:Label name="combo" class="value" text="0" />
+            </ui:VisualElement>
+            <ui:VisualElement class="divider" />
+            <ui:VisualElement class="stat">
+                <ui:Label class="caption" text="MULTIPLIER" />
+                <ui:Label name="multiplier" class="value" text="x1" />
+                <ui:Label name="rating" class="rating" text="" />
+            </ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- Right: level info, accuracy, color legend -->
+        <ui:VisualElement name="info-panel" class="glass side-panel right" picking-mode="Ignore">
+            <ui:Label name="info-title" class="info-title" text="LEVEL" />
+            <ui:Label name="info-difficulty" class="info-sub" text="" />
+            <ui:VisualElement class="divider" />
+            <ui:Label class="caption" text="HIT RATE" />
+            <ui:Label name="hit-rate" class="value" text="-" />
+            <ui:Label name="hit-miss" class="info-sub" text="0 hit · 0 miss" />
+            <ui:VisualElement class="divider" />
+            <ui:VisualElement class="legend-row"><ui:VisualElement name="swatch-punch" class="swatch" /><ui:Label class="legend-text" text="Đấm thẳng" /></ui:VisualElement>
+            <ui:VisualElement class="legend-row"><ui:VisualElement name="swatch-block" class="swatch" /><ui:Label class="legend-text" text="Đấm thủ" /></ui:VisualElement>
+            <ui:VisualElement class="legend-row"><ui:VisualElement name="swatch-palm" class="swatch" /><ui:Label class="legend-text" text="Xoè tay" /></ui:VisualElement>
+        </ui:VisualElement>
+
+        <!-- Bottom center: big combo -->
+        <ui:VisualElement name="combo-banner" class="combo-banner faded" picking-mode="Ignore">
+            <ui:Label name="combo-big" class="combo-number" text="0" />
+            <ui:Label class="combo-word" text="COMBO" />
+            <ui:Label name="combo-rating" class="combo-rating" text="" />
+        </ui:VisualElement>
+
+        <!-- Floating "+150" / "MISS" labels are added here at runtime -->
+        <ui:VisualElement name="float-layer" class="float-layer" picking-mode="Ignore" />
+
+        <!-- End of level -->
+        <ui:VisualElement name="result" class="glass result hidden">
+            <ui:Label class="result-title" text="HOÀN THÀNH" />
+            <ui:Label name="result-level" class="info-sub" text="" />
+            <ui:VisualElement class="divider" />
+            <ui:Label class="caption" text="SCORE" />
+            <ui:Label name="result-score" class="value big" text="0" />
+            <ui:VisualElement class="result-row">
+                <ui:VisualElement class="stat"><ui:Label class="caption" text="BEST COMBO" /><ui:Label name="result-combo" class="value" text="0" /></ui:VisualElement>
+                <ui:VisualElement class="stat"><ui:Label class="caption" text="HIT RATE" /><ui:Label name="result-rate" class="value" text="0%" /></ui:VisualElement>
+            </ui:VisualElement>
+            <ui:Label class="hint" text="Nhấn R để chơi lại" />
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

@@ -25,6 +25,8 @@ public class StrikeJudge : MonoBehaviour
 
     // (result, hand, kind) for HUD, sound, effects.
     public event Action<StrikeResult, string, string> Judged;
+    // (world position of the broken target, points gained) for floating score text.
+    public event Action<Vector3, int> Scored;
 
     public StrikeResult OnStrike(string hand, string kind)
     {
@@ -32,8 +34,17 @@ public class StrikeJudge : MonoBehaviour
         StrikeResult result;
         if (own != null)
         {
-            if (own.Kind == kind) { own.Break(); result = StrikeResult.Hit; }
-            else result = StrikeResult.WrongKind;
+            if (own.Kind == kind)
+            {
+                Vector3 pos = own.transform.position;
+                own.Break();
+                int points = score != null ? score.Register(StrikeResult.Hit) : 0;
+                Debug.Log($"[StrikeJudge] Hit {hand} {kind} +{points}");
+                Scored?.Invoke(pos, points);
+                Judged?.Invoke(StrikeResult.Hit, hand, kind);
+                return StrikeResult.Hit;
+            }
+            result = StrikeResult.WrongKind;
         }
         else
         {
