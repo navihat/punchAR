@@ -25,7 +25,17 @@ public static class SandboxThaoBuilder
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
         var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+        BuildGameplay();
 
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene, ScenePath);
+        AssetDatabase.SaveAssets();
+        Debug.Log($"[SandboxThaoBuilder] Built {ScenePath}. Press Play, then F/J when a cube is inside a hit zone (P = auto-play).");
+    }
+
+    // Adds the gameplay, HUD, audio and environment to the open scene. Also used by MainSceneBuilder.
+    public static void BuildGameplay()
+    {
         // ---- Materials ----
         var matTrack = Mat("Track", new Color(0.18f, 0.18f, 0.2f));
         var matLine = Mat("LaneLine", new Color(0.9f, 0.9f, 0.9f));
@@ -114,11 +124,6 @@ public static class SandboxThaoBuilder
         Box("HitZone_Right", zones, new Vector3(spawner.laneX, spawner.laneY, zoneZ), new Vector3(0.8f, 0.8f, zoneDepth), matZoneRight);
 
         foreach (var c in env.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
-
-        EditorSceneManager.MarkSceneDirty(scene);
-        EditorSceneManager.SaveScene(scene, ScenePath);
-        AssetDatabase.SaveAssets();
-        Debug.Log($"[SandboxThaoBuilder] Built {ScenePath}. Press Play, then F/J when a cube is inside a hit zone (P = auto-play).");
     }
 
     static GameObject Box(string name, Transform parent, Vector3 pos, Vector3 scale, Material mat)
