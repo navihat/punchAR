@@ -3,6 +3,7 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
+using UnityEngine.UIElements;
 
 // Menu "punchAR > Build Sandbox_Thao Scene": builds Assets/Scenes/Sandbox_Thao.unity from code
 // (track, launcher, left/right hit zones, gameplay objects, keyboard + UDP strikes).
@@ -11,6 +12,9 @@ public static class SandboxThaoBuilder
 {
     const string ScenePath = "Assets/Scenes/Sandbox_Thao.unity";
     const string MatFolder = "Assets/_Project/Gameplay/Materials";
+    const string LevelPath = "Assets/_Project/Gameplay/Levels/level01.json";
+    const string HudPanelPath = "Assets/_Project/UI/HudPanelSettings.asset";
+    const string HudUxmlPath = "Assets/_Project/UI/GameHud.uxml";
 
     [MenuItem("punchAR/Build Sandbox_Thao Scene")]
     public static void Build()
@@ -21,7 +25,17 @@ public static class SandboxThaoBuilder
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
 
         var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+        BuildGameplay();
 
+        EditorSceneManager.MarkSceneDirty(scene);
+        EditorSceneManager.SaveScene(scene, ScenePath);
+        AssetDatabase.SaveAssets();
+        Debug.Log($"[SandboxThaoBuilder] Built {ScenePath}. Press Play, then F/J when a cube is inside a hit zone (P = auto-play).");
+    }
+
+    // Adds the gameplay, HUD, audio and environment to the open scene. Also used by MainSceneBuilder.
+    public static void BuildGameplay()
+    {
         // ---- Materials ----
         var matTrack = Mat("Track", new Color(0.18f, 0.18f, 0.2f));
         var matLine = Mat("LaneLine", new Color(0.9f, 0.9f, 0.9f));
@@ -35,15 +49,17 @@ public static class SandboxThaoBuilder
         var score = gameplay.AddComponent<ScoreKeeper>();
         var judge = gameplay.AddComponent<StrikeJudge>();
         judge.score = score;
-        var hud = gameplay.AddComponent<GameplayDebugHud>();
-        hud.score = score;
-        hud.judge = judge;
+        var debugHud = gameplay.AddComponent<GameplayDebugHud>();
+        debugHud.score = score;
+        debugHud.judge = judge;
+        debugHud.enabled = false;   // replaced by GameHud; kept for quick debugging
 
         var spawnerGo = new GameObject("TargetSpawner");
         spawnerGo.transform.SetParent(gameplay.transform, false);
         var spawner = spawnerGo.AddComponent<TargetSpawner>();
         spawner.judge = judge;
         spawner.targetMaterial = matTarget;
+        spawner.levelFile = AssetDatabase.LoadAssetAtPath<TextAsset>(LevelPath);
 
         var receiverGo = new GameObject("UdpReceiver");
         var receiver = receiverGo.AddComponent<UdpReceiver>();
@@ -51,12 +67,31 @@ public static class SandboxThaoBuilder
         var gm = new GameObject("GameManager").AddComponent<GameManager>();
         gm.receiver = receiver;
         gm.judge = judge;
+        var auto = gm.gameObject.AddComponent<AutoPlayer>();
+        auto.gameManager = gm;
+        auto.judge = judge;
 
         // ---- Camera: player's eyes at the origin, looking down the track (+Z) ----
         var cam = Camera.main;
         cam.transform.SetPositionAndRotation(new Vector3(0f, 1.4f, 0f), Quaternion.Euler(8f, 0f, 0f));
         cam.fieldOfView = 60f;
         cam.nearClipPlane = 0.1f;
+
+        // ---- HUD (UI Toolkit) and sounds ----
+        var hudGo = new GameObject("HUD");
+        var doc = hudGo.AddComponent<UIDocument>();
+        doc.panelSettings = AssetDatabase.LoadAssetAtPath<PanelSettings>(HudPanelPath);
+        doc.visualTreeAsset = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(HudUxmlPath);
+        var hud = hudGo.AddComponent<GameHud>();
+        hud.score = score;
+        hud.judge = judge;
+        hud.spawner = spawner;
+        hud.cam = cam;
+
+        var audio = new GameObject("GameAudio").AddComponent<GameAudio>();
+        audio.judge = judge;
+        audio.spawner = spawner;
+        audio.score = score;
 
         // ---- Environment ----
         var env = new GameObject("Environment").transform;
@@ -89,11 +124,6 @@ public static class SandboxThaoBuilder
         Box("HitZone_Right", zones, new Vector3(spawner.laneX, spawner.laneY, zoneZ), new Vector3(0.8f, 0.8f, zoneDepth), matZoneRight);
 
         foreach (var c in env.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
-
-        EditorSceneManager.MarkSceneDirty(scene);
-        EditorSceneManager.SaveScene(scene, ScenePath);
-        AssetDatabase.SaveAssets();
-        Debug.Log($"[SandboxThaoBuilder] Built {ScenePath}. Press Play, then F/J when a cube is inside a hit zone.");
     }
 
     static GameObject Box(string name, Transform parent, Vector3 pos, Vector3 scale, Material mat)
