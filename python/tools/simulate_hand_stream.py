@@ -35,48 +35,88 @@ PHASES = [
 ]
 
 
-def make_landmarks(cx, cy, cz, is_left, curl_ratio):
-    """
-    Sinh 21 điểm landmarks (MediaPipe) chuẩn hóa [0..1] x, y và z relative:
-    0: Wrist
-    1..4: Thumb (CMC, MCP, IP, Tip)
-    5..8: Index (MCP, PIP, DIP, Tip)
-    9..12: Middle (MCP, PIP, DIP, Tip)
-    13..16: Ring (MCP, PIP, DIP, Tip)
-    17..20: Pinky (MCP, PIP, DIP, Tip)
-    """
-    sign = -1.0 if is_left else 1.0
-    lms = []
+def _rot_xyz(v, pitch_deg=0.0, yaw_deg=0.0, roll_deg=0.0):
+    """Xoay vector 3D trong không gian tay (X=phải, Y=lên, Z=ra khỏi camera về phía người chơi)."""
+    x, y, z = v
+    if roll_deg:
+        r = math.radians(roll_deg)
+        c, s = math.cos(r), math.sin(r)
+        x, y = x * c - y * s, x * s + y * c
+    if pitch_deg:
+        p = math.radians(pitch_deg)
+        c, s = math.cos(p), math.sin(p)
+        y, z = y * c - z * s, y * s + z * c
+    if yaw_deg:
+        yw = math.radians(yaw_deg)
+        c, s = math.cos(yw), math.sin(yw)
+        x, z = x * c + z * s, -x * s + z * c
+    return [x, y, z]
 
-    # 0. Cổ tay (Wrist)
-    p0 = [cx, cy - 0.12, cz]
-    lms.append(p0)
 
-    # 1..4. Ngón cái
-    for j in range(1, 5):
-        spread_x = sign * (0.02 + 0.025 * j)
-        spread_y = 0.02 * j
-        curl_x = sign * (curl_ratio * 0.035 * (j / 4.0))  # Khép vào lòng bàn tay
-        curl_z = -curl_ratio * 0.045 * (j / 4.0)          # Ôm lên mặt trước nắm đấm
-        lms.append([cx + spread_x - curl_x, cy - 0.09 + spread_y, cz + curl_z])
+def make_landmarks(cx, cy, cz, is_left, curl_ratio, pitch_deg=0.0, yaw_deg=0.0, roll_deg=0.0):
+    """
+    Sinh 21 điểm landmarks (MediaPipe) chuẩn hóa [0..1] trên khung hình 16:9:
+    Hệ cục bộ bàn tay (cm quy đổi chuẩn hóa theo chiều cao):
+      +Y: hướng ngón tay (lên), +X: sang phải màn hình, -Z: hướng về camera (đấm tới).
+      Khi mặc định (pitch=yaw=roll=0): lòng bàn tay hướng về camera (-Z), mu hướng về người chơi (+Z).
+    """
+    aspect = 16.0 / 9.0
+    # Tay trái trên bên trái màn hình -> ngón cái bên phải (+X), út bên trái (-X).
+    # Tay phải trên bên phải màn hình -> ngón cái bên trái (-X), út bên phải (+X).
+    thumb_sign = 1.0 if is_left else -1.0
+
+    # Xây dựng các điểm 3D đẳng hướng quanh tâm bàn tay P9 (0, 0, 0)
+    local_pts = []
+
+    # 0. Cổ tay (cách P9 một đoạn palm_len theo -Y)
+    palm_len = 0.10
+    local_pts.append([0.0, -palm_len, 0.0])
+
+    # 1..4. Ngón cái: khởi đầu chếch ~40 độ ra ngoài, khi curl thì khép ngang + cuộn vào lòng (-Z)
+    t_cmc = [thumb_sign * 0.028, -0.072, -0.005]
+    local_pts.append(t_cmc)
+    a_t1 = math.radians(-40.0 + curl_ratio * 65.0)
+    a_t2 = a_t1 + math.radians(curl_ratio * 45.0)
+    a_t3 = a_t2 + math.radians(curl_ratio * 50.0)
+    cur = list(t_cmc)
+    for seg_len, ang in [(0.032, a_t1), (0.026, a_t2), (0.022, a_t3)]:
+        inward = math.sin(ang)
+        fwd = math.cos(ang)
+        cur = [
+            cur[0] - thumb_sign * seg_len * inward * 0.78,
+            cur[1] + seg_len * fwd,
+            cur[2] - seg_len * max(0.0, inward) * 0.62,
+        ]
+        local_pts.append(cur)
 
     # 4 ngón dài: Index (5..8), Middle (9..12), Ring (13..16), Pinky (17..20)
-    finger_offsets_x = [-0.045, -0.015, 0.015, 0.045]
-    if not is_left:
-        finger_offsets_x = [0.045, 0.015, -0.015, -0.045]
+    # Tay trái: ngón trỏ phía phải (+thumb_sign), ngón út phía trái (-thumb_sign); tay phải ngược lại
+    finger_specs = [
+        (thumb_sign * 0.025, 0.0, [0.042, 0.026, 0.020]),       # Index
+        (0.0, 0.0, [0.046, 0.028, 0.022]),                      # Middle (gốc tại đúng P9 = 0,0,0)
+        (-thumb_sign * 0.024, -0.004, [0.042, 0.026, 0.020]),   # Ring
+        (-thumb_sign * 0.048, -0.010, [0.034, 0.022, 0.018]),   # Pinky
+    ]
+    mcp_a = math.radians(curl_ratio * 80.0)
+    pip_a = mcp_a + math.radians(curl_ratio * 95.0)
+    dip_a = pip_a + math.radians(curl_ratio * 65.0)
+    for fx, fy, segs in finger_specs:
+        mcp = [fx, fy, 0.0]
+        local_pts.append(mcp)
+        cur = list(mcp)
+        for seg_len, ang in zip(segs, [mcp_a, pip_a, dip_a]):
+            # Gập từ +Y vào lòng bàn tay (-Z)
+            cur = [cur[0], cur[1] + seg_len * math.cos(ang), cur[2] - seg_len * math.sin(ang)]
+            local_pts.append(cur)
 
-    for f_idx, fx in enumerate(finger_offsets_x):
-        mcp_y = cy - 0.02
-        for seg in range(1, 5):
-            seg_len = 0.032 * seg
-            bend_y = -curl_ratio * 0.055 * (seg / 4.0)
-            bend_z = -curl_ratio * 0.070 * (seg / 4.0)
-            lms.append([cx + fx, mcp_y + seg_len + bend_y, cz + bend_z])
-
-    # Flatten to 63 floats
+    # Áp góc xoay cổ tay và quy đổi về tọa độ chuẩn hóa 16:9
     flat = []
-    for p in lms:
-        flat += [round(p[0], 4), round(p[1], 4), round(p[2], 4)]
+    for p in local_pts:
+        rx, ry, rz = _rot_xyz(p, pitch_deg=pitch_deg, yaw_deg=yaw_deg, roll_deg=roll_deg)
+        nx = cx + rx / aspect
+        ny = cy + ry
+        nz = cz + rz / aspect
+        flat += [round(nx, 4), round(ny, 4), round(nz, 4)]
     return flat
 
 
@@ -119,13 +159,18 @@ def main():
             include_left = True
             include_right = True
 
+            lpitch = lyaw = lroll = 0.0
+            rpitch = ryaw = rroll = 0.0
+
             if phase_idx == 0:
-                # 1. XÒE BÀN TAY (OPEN_PALM): curl = 0
+                # 1. XÒE BÀN TAY (OPEN_PALM) + xoay nhẹ cổ tay kiểm chứng 3 trục
                 curl_ratio = 0.0
                 shape = "Open_Palm"
                 hand_size = 0.14
                 lx, ly, lz = 0.25, 0.50, 0.0
                 rx, ry, rz = 0.75, 0.50, 0.0
+                lroll = 35.0 * math.sin(progress_in_phase * math.pi * 2.0)
+                ryaw = 35.0 * math.sin(progress_in_phase * math.pi * 2.0)
 
                 if progress_in_phase > 0.4 and (now - last_strike_sent_time) > 1.2:
                     strike_event = {
@@ -147,7 +192,7 @@ def main():
                 rx, ry, rz = 0.75, 0.50, 0.0
 
             elif phase_idx == 2:
-                # 3. ĐẤM THẲNG (PUNCH_STRAIGHT): Nắm đấm tay phải lao mạnh về phía trước
+                # 3. ĐẤM THẲNG (PUNCH_STRAIGHT): Nắm đấm tay phải chúi thẳng về phía trước (-Z)
                 curl_ratio = 1.0
                 shape = "Closed_Fist"
                 lunge_cycle = math.sin(progress_in_phase * math.pi * 3.0)
@@ -157,7 +202,8 @@ def main():
                 lx, ly, lz = 0.25, 0.50, 0.0
                 rx = 0.75 - 0.05 * lunge_intensity
                 ry = 0.50 + 0.02 * lunge_intensity
-                rz = -0.15 * lunge_intensity  # Lao về phía trước
+                rz = -0.15 * lunge_intensity  # Lao về phía trước (-Z MediaPipe = +Z Unity)
+                rpitch = -70.0 * lunge_intensity
 
                 if lunge_intensity > 0.85 and (now - last_strike_sent_time) > 0.6:
                     strike_event = {
@@ -171,12 +217,14 @@ def main():
                     last_strike_sent_time = now
 
             elif phase_idx == 3:
-                # 4. ĐẤM THỦ / PHÒNG THỦ (BLOCK): 2 tay đưa vào tư thế thủ
+                # 4. ĐẤM THỦ / PHÒNG THỦ (BLOCK): 2 tay đưa vào tư thế thủ, xoay ngửa lòng/nghiêng cổ tay
                 curl_ratio = 1.0
                 shape = "Closed_Fist"
                 hand_size = 0.13
                 lx, ly, lz = 0.35, 0.52, -0.05
                 rx, ry, rz = 0.65, 0.52, -0.05
+                lyaw = 35.0
+                ryaw = -35.0
 
                 if progress_in_phase > 0.3 and (now - last_strike_sent_time) > 1.0:
                     strike_event = {
@@ -208,7 +256,8 @@ def main():
             # Tạo mảng hands
             hands = []
             if include_left:
-                left_lm = make_landmarks(lx, ly, lz, is_left=True, curl_ratio=curl_ratio)
+                left_lm = make_landmarks(lx, ly, lz, is_left=True, curl_ratio=curl_ratio,
+                                         pitch_deg=lpitch, yaw_deg=lyaw, roll_deg=lroll)
                 hands.append({
                     "hand": "Left",
                     "x": round(lx, 4),
@@ -220,7 +269,8 @@ def main():
                 })
 
             if include_right:
-                right_lm = make_landmarks(rx, ry, rz, is_left=False, curl_ratio=curl_ratio)
+                right_lm = make_landmarks(rx, ry, rz, is_left=False, curl_ratio=curl_ratio,
+                                          pitch_deg=rpitch, yaw_deg=ryaw, roll_deg=rroll)
                 hands.append({
                     "hand": "Right",
                     "x": round(rx, 4),
