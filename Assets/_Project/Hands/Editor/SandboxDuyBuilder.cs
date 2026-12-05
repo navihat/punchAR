@@ -146,6 +146,9 @@ public static class SandboxDuyBuilder
 
         foreach (var c in env.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
 
+        // ---- 8. Webcam Corner Window (Port 5006, giống Sandbox_Thai & Main) ----
+        new GameObject("WebcamBackground").AddComponent<WebcamBackground>();
+
         EditorSceneManager.MarkSceneDirty(scene);
         EditorSceneManager.SaveScene(scene, ScenePath);
         AssetDatabase.SaveAssets();

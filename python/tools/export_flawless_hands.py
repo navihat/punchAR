@@ -241,6 +241,15 @@ def export_flawless_hands():
             for grp, w in valid_groups:
                 mesh.vertex_groups[grp].add([v.index], w / total_w, 'REPLACE')
 
+    # Chuẩn hóa pháp tuyến hướng ra ngoài cho RightHand trước khi xuất (mesh gốc bị lộn mặt vào trong)
+    bpy.ops.object.select_all(action='DESELECT')
+    mesh.select_set(True)
+    bpy.context.view_layer.objects.active = mesh
+    bpy.ops.object.mode_set(mode='EDIT')
+    bpy.ops.mesh.select_all(action='SELECT')
+    bpy.ops.mesh.normals_make_consistent(inside=False)
+    bpy.ops.object.mode_set(mode='OBJECT')
+
     # Gắn lại Skinning
     mesh.parent = arm
     mesh.parent_type = 'OBJECT'

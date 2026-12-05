@@ -9,6 +9,7 @@ from enum import Enum
 import math
 from typing import Dict, List, Optional, Tuple
 
+from punchar.decision.features import DepthKalman1D, estimate_monocular_palm_depth
 from punchar.recognizer.base import FrameResult, HandResult
 
 
@@ -35,7 +36,10 @@ class _HandTrack:
     state_since_ms: int = 0
     last_seen_ms: int = 0
     cooldown_until_ms: int = 0
-    history: deque = field(default_factory=deque)  # (t_ms, x, y, size)
+    history: deque = field(default_factory=deque)  # (t_ms, x, y, size, z_m)
+    depth_kalman: DepthKalman1D = field(default_factory=DepthKalman1D)
+    last_depth_m: float = 0.52
+    last_approach_mps: float = 0.0
     last_valid_fist_ms: int = -9999
     last_valid_palm_ms: int = -9999
     is_block_ready: bool = False
@@ -44,11 +48,36 @@ class _HandTrack:
 
 
 def hand_size(hand: HandResult) -> float:
-    """Wrist-to-middle-MCP distance in normalized image coords; grows as the fist approaches."""
+    """SO(3) rotation-invariant 2D palm scale via SVD-PnP on the rigid metacarpal frame."""
     if not hand.landmarks or len(hand.landmarks) < 10:
         return 0.1
-    (x0, y0, _), (x1, y1, _) = hand.landmarks[0], hand.landmarks[9]
-    return ((x1 - x0) ** 2 + (y1 - y0) ** 2) ** 0.5
+    _, inv_scale, _ = estimate_monocular_palm_depth(hand.landmarks)
+    return inv_scale
+
+
+def _compute_openness_ratio(hand: HandResult) -> Optional[float]:
+    """Mean 2D fingertip-to-wrist distance divided by palm scale (aspect-compensated for 16:9)."""
+    lms = hand.landmarks
+    if not lms or len(lms) < 21:
+        return None
+    x5, y5, _ = lms[5]
+    x17, y17, _ = lms[17]
+    # Guard synthetic test mocks where non-(0,9) landmarks are identical placeholders
+    if math.hypot(x17 - x5, y17 - y5) < 1e-4:
+        return None
+    aspect = 16.0 / 9.0
+    x0, y0, _ = lms[0]
+    x9, y9, _ = lms[9]
+    palm_ref = max(
+        math.hypot((x9 - x0) * aspect, y9 - y0),
+        math.hypot((x17 - x5) * aspect, y17 - y5) * 1.20,
+        1e-4,
+    )
+    tip_sum = 0.0
+    for idx in (8, 12, 16, 20):
+        xt, yt, _ = lms[idx]
+        tip_sum += math.hypot((xt - x0) * aspect, yt - y0)
+    return (tip_sum * 0.25) / palm_ref
 
 
 class DecisionLogic:
@@ -65,29 +94,51 @@ class DecisionLogic:
         self.blur_grace_ms = cfg.get("blur_grace_ms", 60)
         self.lost_grace_ms = cfg.get("lost_grace_ms", 300)
 
-        # Kinematic & confidence thresholds
+        # Kinematic, metric-depth & confidence thresholds
         self.min_shape_score = cfg.get("min_shape_score", 0.60)
-        self.punch_size_growth = cfg.get("punch_size_growth", 0.15)
-        self.punch_min_vel_scale = cfg.get("punch_min_vel_scale", 1.30)
+        self.palm_real_len_m = cfg.get("palm_real_len_m", 0.085)
+        self.camera_focal_norm = cfg.get("camera_focal_norm", 1.47)
+        self.punch_size_growth = cfg.get("punch_size_growth", 0.12)
+        self.punch_min_vel_scale = cfg.get("punch_min_vel_scale", 1.05)
+        self.punch_min_approach_mps = cfg.get("punch_min_approach_mps", 0.72)
+        self.punch_min_travel_m = cfg.get("punch_min_travel_m", 0.065)
         self.palm_min_scale_gain = cfg.get("palm_min_scale_gain", 0.12)
         self.palm_min_vel_scale = cfg.get("palm_min_vel_scale", 0.90)
+        self.palm_min_r_open = cfg.get("palm_min_r_open", 1.48)
+        self.fist_max_r_open = cfg.get("fist_max_r_open", 1.28)
         self.block_max_planar_vel = cfg.get("block_max_planar_vel", 0.85)
         self.block_max_scale_vel = cfg.get("block_max_scale_vel", 0.65)
 
-    def _compute_kinematics(self, track: _HandTrack, x: float, y: float, s: float, t_ms: int) -> Tuple[float, float, float]:
-        track.history.append((t_ms, x, y, s))
+    def _compute_kinematics(
+        self, track: _HandTrack, x: float, y: float, s: float, z_m: float, t_ms: int
+    ) -> Tuple[float, float, float, float]:
+        track.history.append((t_ms, x, y, s, z_m))
         while len(track.history) > 1 and (t_ms - track.history[0][0]) > self.punch_window_ms:
             track.history.popleft()
 
-        v_scale, scale_gain, v_planar = 0.0, 0.0, 0.0
+        best_v_scale, best_scale_gain, max_v_planar, max_travel_m = 0.0, 0.0, 0.0, 0.0
         if len(track.history) >= 2:
-            t0, x0, y0, s0 = track.history[0]
-            dt_sec = max((t_ms - t0) / 1000.0, 1e-4)
-            if dt_sec >= 0.02:
-                scale_gain = (s - s0) / max(s0, 1e-4)
-                v_scale = scale_gain / dt_sec
-                v_planar = math.hypot(x - x0, y - y0) / (max(s, 0.05) * dt_sec)
-        return v_scale, scale_gain, v_planar
+            # Scan across window so a fast jab preceded by idle/windup frames is measured from its true trough
+            for i in range(len(track.history) - 1):
+                ti, xi, yi, si, zi = track.history[i]
+                dt_sec = (t_ms - ti) / 1000.0
+                if dt_sec < 0.018:
+                    continue
+                gain = (s - si) / max(si, 1e-4)
+                vel = gain / dt_sec
+                travel_m = zi - z_m  # positive meters moved closer to camera
+                planar = math.hypot(x - xi, y - yi) / (max(s, 0.05) * dt_sec)
+                if gain > best_scale_gain:
+                    best_scale_gain = gain
+                if vel > best_v_scale:
+                    best_v_scale = vel
+                if abs(vel) > abs(best_v_scale) and best_v_scale == 0.0:
+                    best_v_scale = vel
+                if travel_m > max_travel_m:
+                    max_travel_m = travel_m
+                if planar > max_v_planar:
+                    max_v_planar = planar
+        return best_v_scale, best_scale_gain, max_v_planar, max_travel_m
 
     def update(self, frame: FrameResult) -> List[StrikeEvent]:
         """Feed one frame, return strike events confirmed on this frame."""
@@ -106,23 +157,35 @@ class DecisionLogic:
             track.last_seen_ms = t_ms
             track.is_reported_lost = False
 
-            # Palm position
+            # Palm position & monocular metric depth (SVD-PnP + 1D Kalman)
             if hand.landmarks and len(hand.landmarks) > 9:
                 x, y, _ = hand.landmarks[9]
             else:
                 x, y = 0.5, 0.5
-            s = hand_size(hand)
+            z_raw_m, s, _ = estimate_monocular_palm_depth(
+                hand.landmarks,
+                palm_len_m=self.palm_real_len_m,
+                focal_norm=self.camera_focal_norm,
+            )
+            z_filt_m, vz_mps = track.depth_kalman.update(z_raw_m, t_ms)
+            track.last_depth_m = z_filt_m
+            track.last_approach_mps = vz_mps
 
-            v_scale, scale_gain, v_planar = self._compute_kinematics(track, x, y, s, t_ms)
+            v_scale, scale_gain, v_planar, travel_m = self._compute_kinematics(track, x, y, s, z_filt_m, t_ms)
 
             # Check cooldown
             if t_ms < track.cooldown_until_ms:
                 track.state = HandState.COOLDOWN
                 continue
 
-            # Check shape classifications
-            is_fist = (hand.shape == "Closed_Fist" and hand.score >= self.min_shape_score)
-            is_palm = (hand.shape == "Open_Palm" and hand.score >= self.min_shape_score)
+            # Check shape classifications (with geometric landmark fallback when motion blur drops label to None)
+            r_open = _compute_openness_ratio(hand)
+            unclassified = hand.shape in ("None", "", None)
+            geom_fist = unclassified and (r_open is not None and r_open <= self.fist_max_r_open)
+            geom_palm = unclassified and (r_open is not None and r_open >= self.palm_min_r_open)
+
+            is_fist = (hand.shape == "Closed_Fist" and hand.score >= self.min_shape_score) or geom_fist
+            is_palm = (hand.shape == "Open_Palm" and hand.score >= self.min_shape_score) or geom_palm
 
             if is_fist:
                 track.last_valid_fist_ms = t_ms
@@ -132,17 +195,18 @@ class DecisionLogic:
             fist_ready = is_fist or ((t_ms - track.last_valid_fist_ms) <= self.blur_grace_ms)
             palm_ready = is_palm or ((t_ms - track.last_valid_palm_ms) <= self.blur_grace_ms)
 
-            # 1. PUNCH_STRAIGHT
+            # 1. PUNCH_STRAIGHT (supports both scale growth and physical metric approach velocity + travel)
             if fist_ready:
                 req_growth = self.punch_size_growth
                 req_vel = self.punch_min_vel_scale
-                if scale_gain >= req_growth or v_scale >= req_vel:
+                metric_punch = (vz_mps >= self.punch_min_approach_mps and travel_m >= self.punch_min_travel_m)
+                if scale_gain >= req_growth or v_scale >= req_vel or metric_punch:
                     track.state = HandState.STRIKE
                     track.cooldown_until_ms = t_ms + self.cooldown_ms
                     track.history.clear()
                     events.append(StrikeEvent(t=t_ms, hand=side, kind="PUNCH_STRAIGHT", x=round(x, 4), y=round(y, 4)))
                     continue
-                elif scale_gain >= 0.5 * req_growth or v_scale >= 0.5 * req_vel:
+                elif scale_gain >= 0.5 * req_growth or v_scale >= 0.5 * req_vel or vz_mps >= 0.5 * self.punch_min_approach_mps:
                     track.state = HandState.WINDUP
 
             # 2. OPEN_PALM
@@ -188,6 +252,7 @@ class DecisionLogic:
                         self.lost_hands.append(side)
                     track.state = HandState.IDLE
                     track.history.clear()
+                    track.depth_kalman.reset()
                     track.is_block_ready = False
 
         return events
