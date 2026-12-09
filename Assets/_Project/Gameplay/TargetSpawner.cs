@@ -58,9 +58,18 @@ public class TargetSpawner : MonoBehaviour
         if (spawnOnStart) StartLevel();
     }
 
+    // Stops launching and removes flying targets (no hits / misses counted).
+    public void StopLevel()
+    {
+        foreach (var t in Target.Active.ToArray()) t.Discard();
+        Running = false;
+        Finished = false;
+        ClockMs = 0f;
+    }
+
     public void StartLevel()
     {
-        foreach (var t in Target.Active.ToArray()) Destroy(t.gameObject);
+        foreach (var t in Target.Active.ToArray()) t.Discard();
         Finished = false;
         Running = true;
         nextNote = 0;

@@ -77,6 +77,15 @@ public static class SandboxThaoBuilder
         cam.fieldOfView = 60f;
         cam.nearClipPlane = 0.1f;
 
+        // ---- Game screens (menu / countdown / pause / result) and music ----
+        var music = new GameObject("Music").AddComponent<MusicPlayer>();
+        var flow = gameplay.AddComponent<GameFlow>();
+        flow.spawner = spawner;
+        flow.score = score;
+        flow.judge = judge;
+        flow.music = music;
+        spawner.spawnOnStart = false;   // GameFlow starts the level from the menu
+
         // ---- HUD (UI Toolkit) and sounds ----
         var hudGo = new GameObject("HUD");
         var doc = hudGo.AddComponent<UIDocument>();
@@ -86,6 +95,7 @@ public static class SandboxThaoBuilder
         hud.score = score;
         hud.judge = judge;
         hud.spawner = spawner;
+        hud.flow = flow;
         hud.cam = cam;
 
         var audio = new GameObject("GameAudio").AddComponent<GameAudio>();

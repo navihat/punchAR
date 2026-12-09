@@ -41,6 +41,13 @@ public class Target : MonoBehaviour
         }
     }
 
+    // Removes the target without counting a hit or a miss (level stopped / restarted).
+    public void Discard()
+    {
+        Resolved = true;
+        Destroy(gameObject);
+    }
+
     // Called by StrikeJudge on a correct strike.
     public void Break()
     {
