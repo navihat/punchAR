@@ -12,6 +12,7 @@ public class Target : MonoBehaviour
     public string Hand { get; private set; }   // "Left" | "Right"
     public string Kind { get; private set; }   // StrikeKinds.*
     public bool Resolved { get; private set; }
+    public float Speed => speed;
 
     float speed;      // world units per second
     float missZ;      // z where the target counts as missed

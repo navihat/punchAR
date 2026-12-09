@@ -158,7 +158,7 @@ public class TargetSpawner : MonoBehaviour
         go.name = $"Target_{hand}_{kind}";
 
         if (!go.TryGetComponent(out Target t)) t = go.AddComponent<Target>();
-        t.Init(hand, kind, speed, judge != null ? judge.hitZoneNearZ : 0f, judge);
+        t.Init(hand, kind, speed, judge != null ? judge.MissZFor(speed) : 0f, judge);
         return t;
     }
 
