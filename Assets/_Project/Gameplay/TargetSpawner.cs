@@ -52,9 +52,14 @@ public class TargetSpawner : MonoBehaviour
     MaterialPropertyBlock block;
     static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
-    void Start()
+    // Load in Awake so the HUD / GameFlow see the level in their Start (Start order is not fixed).
+    void Awake()
     {
         if (levelFile != null) Level = LevelData.FromJson(levelFile.text);
+    }
+
+    void Start()
+    {
         if (spawnOnStart) StartLevel();
     }
 
