@@ -23,7 +23,12 @@ public class MusicPlayer : MonoBehaviour
     Task<float[]> rendering;
     const int Rate = 44100;
 
+    [Tooltip("Re-seek the music when it drifts this far from the level clock (frame hitches clamp " +
+             "Time.deltaTime, so the level clock can fall behind the audio).")]
+    public int resyncThresholdMs = 80;
+
     TargetSpawner waitingFor;   // start when its clock reaches offsetMs
+    TargetSpawner following;    // keep the music on its clock while it runs
     float fadeFrom = -1f, fadeT;
 
     void Awake()
@@ -50,6 +55,7 @@ public class MusicPlayer : MonoBehaviour
     public void Stop()
     {
         waitingFor = null;
+        following = null;
         fadeFrom = -1f;
         if (src != null) src.Stop();
     }
@@ -57,12 +63,21 @@ public class MusicPlayer : MonoBehaviour
     public void FadeOut()
     {
         waitingFor = null;
+        following = null;
         if (src.isPlaying) { fadeFrom = src.volume; fadeT = 0f; }
     }
 
     void Update()
     {
-        if (waitingFor != null && waitingFor.ClockMs >= offsetMs) StartNow();
+        if (waitingFor != null && waitingFor.ClockMs >= offsetMs)
+        {
+            following = waitingFor;
+            StartNow();
+        }
+        else if (following != null && following.Running && src.isPlaying && src.clip != null)
+        {
+            Resync(following.ClockMs);
+        }
 
         if (fadeFrom >= 0f)
         {
@@ -70,6 +85,15 @@ public class MusicPlayer : MonoBehaviour
             src.volume = Mathf.Lerp(fadeFrom, 0f, fadeT / fadeOutSeconds);
             if (fadeT >= fadeOutSeconds) Stop();
         }
+    }
+
+    void Resync(float clockMs)
+    {
+        float len = src.clip.length;
+        float want = Mathf.Repeat((clockMs - offsetMs) / 1000f, len);
+        float diff = Mathf.Abs(src.time - want);
+        diff = Mathf.Min(diff, len - diff);   // across the loop point
+        if (diff * 1000f > resyncThresholdMs) src.time = want;
     }
 
     void StartNow()
