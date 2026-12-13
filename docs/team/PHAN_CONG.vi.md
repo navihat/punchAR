@@ -112,7 +112,9 @@ Tay **không có trong `hands`** ở một frame chỉ có nghĩa là frame đó
 
 #### Tin `strike`: một cú đánh đã được xác nhận
 
-Gửi **một lần** cho mỗi cú đánh, ngay khi Decision Logic xác nhận. Unity tự quyết định trúng hay trượt (so `hand`, `kind`, vị trí với hình đang bay tới).
+Gửi ngay khi Decision Logic xác nhận. Đấm thẳng và xoè tay gửi **một gói** cho mỗi cú đánh. Một lần `BLOCK` bằng hai tay gửi **hai gói** `strike`, một `Left` và một `Right`, cùng `t` của frame xác nhận. Unity tự quyết định trúng hay trượt (so `hand`, `kind`, vị trí với hình đang bay tới).
+
+Unity ghép hai gói `BLOCK` theo đúng `t` và chấm khi cả hai khối của cùng một cặp đang trong vùng đánh. Mỗi nốt `BLOCK` phóng đồng thời hai khối, tính một lượt trúng hoặc trượt. Một gói đơn hoặc gói lặp không tính điểm.
 
 ```json
 {"type":"strike","t":1795072926711,"hand":"Left","kind":"PUNCH_STRAIGHT","x":0.3120,"y":0.5521}
@@ -134,6 +136,12 @@ Gửi **một lần** khi một tay vắng mặt liên tục lâu hơn `lost_gra
 ```
 
 `t` là thời điểm chụp frame **cuối cùng còn thấy tay**.
+
+#### Kênh Debug HUD tuỳ chọn
+
+`python -m punchar.main --debug-hud` gửi một JSON `strike_debug` mỗi frame xử lý qua `127.0.0.1:5007` cho `StrikeHudReceiver` trong `Hands/Scripts/Debug/`. Gói gồm `t` theo thời điểm chụp, `return_fraction`, `return_hold_ms` và hai object `left` / `right`. Mỗi tay có `state` (`ready`, `returning`, `holding`, `cooldown`, `lost`), `returned_fraction`, `held_ms` và `cooldown_ms`. Hai giá trị fraction nằm trong khoảng 0–1 ở config mặc định và khi hiển thị đổi sang phần trăm. Cổng 5005 tiếp tục mang sự kiện gameplay và cổng 5006 mang ảnh nền.
+
+Hai object tay có thêm `motion` cho frame hiện tại và `last_strike` cho cú đấm hoặc xoè gần nhất. `motion` chứa nhãn, độ tin cậy, độ mở ngón và tiến độ riêng của `punch` / `palm`. `progress = 1` nghĩa là đủ ngưỡng chuyển động. `last_strike` giữ nguồn nhận dạng thế tay, điều kiện chuyển động đã kích hoạt và cờ `palm_also_ready` để chẩn đoán xung đột loại.
 
 #### Kênh ảnh webcam (nền AR): bản thử 28/11/2026 (Thái), chưa chốt
 
