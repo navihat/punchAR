@@ -13,6 +13,9 @@ num_hands = 2
 det_conf = 0.5
 presence_conf = 0.5
 track_conf = 0.5
+handedness_memory_ms = 250      # keep an identity only while its last observation is recent
+handedness_match_radius = 0.18  # maximum wrist/palm displacement in normalized image coordinates
+duplicate_hand_radius = 0.055  # overlapping wrist and palm detections represent one hand
 
 [decision]
 # Tuned with recorded videos & gesture dataset
@@ -20,21 +23,35 @@ min_shape_score = 0.60
 window_ms = 120
 punch_window_ms = 150
 cooldown_ms = 200
+strike_return_hold_ms = 60     # time at the returned position before allowing another dynamic strike
 block_hold_ms = 120
+block_release_ms = 120          # confirmed release of either hand before a new BLOCK
+block_max_sample_gap_ms = 150   # a tracking gap cannot satisfy the hold or release timer
 blur_grace_ms = 110
 lost_grace_ms = 300
 palm_real_len_m = 0.085          # anatomical wrist -> middle-MCP length in meters (8.5 cm)
 camera_focal_norm = 1.47         # 16:9 720p webcam vertical normalized focal length (~62 deg HFOV)
 punch_size_growth = 0.12         # relative hand-size increase within window
+punch_min_forward_growth = 0.12  # minimum extension for all punch paths, including velocity
+punch_immediate_growth = 0.45    # only strong forward growth can bypass confirmation
+punch_confirm_ms = 120          # smaller thrust must keep a valid fist for this duration
+punch_depth_confirm_ms = 30     # confirmation with a tightly curled fist and strong depth evidence
+punch_depth_confirm_growth = 0.31
+punch_depth_confirm_travel_m = 0.13
+punch_depth_confirm_max_r_open = 0.75
 punch_min_vel_scale = 1.05
 punch_min_approach_mps = 0.72    # physical approach speed threshold toward webcam (m/s)
 punch_min_travel_m = 0.065       # minimum forward punch travel in meters (6.5 cm)
 palm_min_scale_gain = 0.12
-palm_min_vel_scale = 0.90
+palm_min_travel_m = 0.15        # require estimated forward travel as well as palm scale growth
+strike_return_fraction = 0.75  # fraction of peak forward travel that must be reversed
 palm_min_r_open = 1.48
 fist_max_r_open = 1.28
-block_max_planar_vel = 0.85
-block_max_scale_vel = 0.65
+block_max_planar_shift = 0.32   # movement allowed during the hold, in palm widths
+block_max_scale_change = 0.13   # relative palm scale change allowed during the hold
+block_max_tip_ratio = 1.40      # longest wrist-to-fingertip distance / palm size when shape is unknown
+block_min_horizontal_gap = 1.0  # minimum separation of fist centers, relative to mean palm size
+block_max_height_gap = 0.65     # maximum height difference between the two fists, in palm widths
 
 [transport]
 host = "127.0.0.1"

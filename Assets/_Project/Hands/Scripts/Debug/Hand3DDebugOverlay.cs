@@ -1,3 +1,6 @@
+using System.Globalization;
+using System.IO;
+using System.Net.Sockets;
 using UnityEngine;
 #if ENABLE_INPUT_SYSTEM
 using UnityEngine.InputSystem;
@@ -7,8 +10,12 @@ namespace PunchAR.Hand3D
 {
     public class Hand3DDebugOverlay : MonoBehaviour
     {
+        private const string DefaultDecisionConfigPath = "python/config/default.toml";
+
         [SerializeField] private MonoBehaviour providerSource;
         [SerializeField] private Hand3DVisualizer visualizer;
+        [SerializeField, Tooltip("Python pipeline TOML path, relative to the Unity project root or absolute.")]
+        private string decisionConfigPath = DefaultDecisionConfigPath;
         [SerializeField] private bool showHud = true;
         [SerializeField] private bool drawSceneSkeleton = true;
         [SerializeField] private bool showWebcamSkeleton2D = true;
@@ -18,6 +25,11 @@ namespace PunchAR.Hand3D
 
         private IHandInputProvider _provider;
         private string _lastStrikeText = "None";
+        private string _strikeRearmText;
+        private StrikeHudReceiver _strikeHud;
+        private StrikeHudFrame _strikeHudFrame;
+        private float _strikeHudReceivedAt;
+        private Vector2 _strikeHudScroll;
         private string _calibStatusText = "";
         private float _calibStatusUntilTime;
         private float _fpsSmoothed = 60f;
@@ -39,9 +51,51 @@ namespace PunchAR.Hand3D
             _provider = providerSource as IHandInputProvider ?? GetComponent<IHandInputProvider>();
             if (visualizer == null) visualizer = GetComponent<Hand3DVisualizer>();
             _hasWebcamBg = FindAnyObjectByType<WebcamBackground>() != null;
+            string configPath = string.IsNullOrWhiteSpace(decisionConfigPath) ? DefaultDecisionConfigPath : decisionConfigPath;
+            _strikeRearmText = ReadStrikeRearmLabel(Path.Combine(Application.dataPath, "..", configPath));
             _lineTex = new Texture2D(1, 1, TextureFormat.RGBA32, false);
             _lineTex.SetPixel(0, 0, Color.white);
             _lineTex.Apply();
+        }
+
+        private static string ReadStrikeRearmLabel(string path)
+        {
+            const string unavailable = "Strike rearm: thresholds unavailable (decision config)";
+            double? returnFraction = null;
+            double? holdMs = null;
+            bool inDecision = false;
+            try
+            {
+                foreach (string rawLine in File.ReadLines(path))
+                {
+                    int comment = rawLine.IndexOf('#');
+                    string line = (comment >= 0 ? rawLine.Substring(0, comment) : rawLine).Trim();
+                    if (line.StartsWith("["))
+                    {
+                        if (inDecision) break;
+                        inDecision = line == "[decision]";
+                        continue;
+                    }
+                    if (!inDecision) continue;
+
+                    int separator = line.IndexOf('=');
+                    if (separator < 0) continue;
+                    string key = line.Substring(0, separator).Trim();
+                    if (key != "strike_return_fraction" && key != "strike_return_hold_ms") continue;
+                    string valueText = line.Substring(separator + 1).Trim().Replace("_", "");
+                    if (!double.TryParse(valueText, NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
+                        continue;
+
+                    if (key == "strike_return_fraction") returnFraction = value;
+                    else holdMs = value;
+                }
+            }
+            catch (IOException) { return unavailable; }
+            catch (System.UnauthorizedAccessException) { return unavailable; }
+            catch (System.ArgumentException) { return unavailable; }
+
+            if (!returnFraction.HasValue || !holdMs.HasValue) return unavailable;
+            return System.FormattableString.Invariant($"Strike rearm: return ≥ {returnFraction.Value * 100:0.##}% | hold ≥ {holdMs.Value:0.##} ms");
         }
 
         private void OnDestroy()
@@ -52,11 +106,16 @@ namespace PunchAR.Hand3D
         private void OnEnable()
         {
             if (_provider != null) _provider.OnStrikeDetected += HandleStrike;
+            try { _strikeHud = new StrikeHudReceiver(); }
+            catch (SocketException) { _strikeHud = null; }
         }
 
         private void OnDisable()
         {
             if (_provider != null) _provider.OnStrikeDetected -= HandleStrike;
+            _strikeHud?.Dispose();
+            _strikeHud = null;
+            _strikeHudFrame = null;
         }
 
         private void HandleStrike(string hand, string kind, Vector2 pos, long tsMs)
@@ -105,6 +164,12 @@ namespace PunchAR.Hand3D
             if (IsToggleKeyPressed()) showHud = !showHud;
             if (IsToggleSkeleton2DKeyPressed()) showWebcamSkeleton2D = !showWebcamSkeleton2D;
             if (IsToggleVirtualSkeletonKeyPressed()) showVirtualHandSkeleton = !showVirtualHandSkeleton;
+            StrikeHudFrame frame = _strikeHud?.ReadLatest();
+            if (frame != null)
+            {
+                _strikeHudFrame = frame;
+                _strikeHudReceivedAt = Time.unscaledTime;
+            }
             if (IsCalibrateDepthKeyPressed() && visualizer != null)
             {
                 bool ok = visualizer.CalibrateDepthAtReference(0.50f);
@@ -167,10 +232,18 @@ namespace PunchAR.Hand3D
             float scale = Mathf.Max(1f, (Screen.height / 1080f) * hudScale);
             GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1f));
 
-            float boxWidth = 530f;
+            float boxWidth = Mathf.Clamp((Screen.width / scale) - 32f, 0f, 530f);
             float boxX = (Screen.width / scale) - boxWidth - 16f;
+            bool hasStrikeHud = _strikeHudFrame != null && Time.unscaledTime - _strikeHudReceivedAt < 1f;
+            bool stackStrikeBars = boxWidth < 420f;
+            const float detailsY = 164f;
+            const float columnHeight = 226f;
+            const float gap = 12f;
+            float detailsHeight = stackStrikeBars ? 2f * columnHeight + gap : columnHeight;
+            float visibleDetails = Mathf.Clamp(Screen.height / scale - detailsY - 28f, 0f, detailsHeight);
+            float boxHeight = hasStrikeHud ? detailsY - 4f + visibleDetails : 184f;
 
-            GUI.Box(new Rect(boxX, 16f, boxWidth, 148f), "PunchAR — Debug HUD (F1 HUD | F2 Cam | F3 3D | F4 Calib 50cm)");
+            GUI.Box(new Rect(boxX, 16f, boxWidth, boxHeight), "PunchAR — Debug HUD (F1 HUD | F2 Cam | F3 3D | F4 Calib 50cm)");
             GUI.Label(new Rect(boxX + 12f, 42f, boxWidth - 24f, 22f), $"Unity FPS: {_fpsSmoothed:F1} | UDP Rate: {_provider.PacketsPerSecond:F1} pkt/s | Latency: {_provider.LastLatencyMs} ms");
             float leftZ = visualizer != null ? visualizer.LeftHandDepthMeters : 0f;
             float leftVz = visualizer != null ? visualizer.LeftHandApproachMps : 0f;
@@ -182,8 +255,123 @@ namespace PunchAR.Hand3D
                 ? $"Depth: {_calibStatusText}"
                 : $"Last Strike: {_lastStrikeText}";
             GUI.Label(new Rect(boxX + 12f, 116f, boxWidth - 24f, 22f), bottomLine);
+            if (hasStrikeHud)
+            {
+                float threshold = _strikeHudFrame.return_fraction;
+                int holdMs = _strikeHudFrame.return_hold_ms;
+                GUI.Label(new Rect(boxX + 12f, 140f, boxWidth - 24f, 22f),
+                    $"Live strike rearm: return ≥ {threshold:P0} | hold ≥ {holdMs} ms");
+                if (visibleDetails > 0f && boxWidth > 44f)
+                {
+                    float viewWidth = boxWidth - 24f;
+                    float contentWidth = viewWidth - (visibleDetails < detailsHeight ? 18f : 0f);
+                    _strikeHudScroll = GUI.BeginScrollView(new Rect(boxX + 12f, detailsY, viewWidth, visibleDetails),
+                        _strikeHudScroll, new Rect(0f, 0f, contentWidth, detailsHeight));
+                    float width = stackStrikeBars ? contentWidth : (contentWidth - gap) * 0.5f;
+                    DrawStrikeDetails(0f, 0f, width, "LEFT", _strikeHudFrame.left, threshold, holdMs,
+                        new Color(0.15f, 0.85f, 0.95f));
+                    float rightX = stackStrikeBars ? 0f : width + gap;
+                    float rightY = stackStrikeBars ? columnHeight + gap : 0f;
+                    DrawStrikeDetails(rightX, rightY, width, "RIGHT", _strikeHudFrame.right, threshold, holdMs,
+                        new Color(1f, 0.82f, 0.25f));
+                    GUI.EndScrollView();
+                }
+            }
+            else
+            {
+                GUI.Label(new Rect(boxX + 12f, 140f, boxWidth - 24f, 22f), _strikeRearmText);
+                string status = _strikeHud == null ? $"Strike HUD: UDP {StrikeHudReceiver.Port} unavailable"
+                    : "Strike HUD: waiting for python -m punchar.main --debug-hud";
+                GUI.Label(new Rect(boxX + 12f, 164f, boxWidth - 24f, 22f), status);
+            }
 
             GUI.matrix = oldMatrix;
+        }
+
+        private static void DrawStrikeDetails(float x, float y, float width, string hand, StrikeHudHand data,
+            float threshold, int holdMs, Color color)
+        {
+            bool recovering = data.state == "returning" || data.state == "holding";
+            string status = data.state switch
+            {
+                "ready" => "READY",
+                "returning" => "WAIT FOR RETURN",
+                "holding" => "HOLD AT RETURN",
+                "cooldown" => $"COOLDOWN {data.cooldown_ms} ms",
+                "lost" => "HAND LOST",
+                _ => "WAITING"
+            };
+            GUI.Label(new Rect(x, y, width, 20f), $"{hand}  {status}");
+            GUI.Label(new Rect(x, y + 19f, width, 20f),
+                recovering ? $"Return {data.returned_fraction:P1} / {threshold:P0}" : $"Return — / {threshold:P0}");
+            DrawStrikeBar(new Rect(x, y + 40f, width, 7f), recovering ? data.returned_fraction : 0f, threshold, color);
+            GUI.Label(new Rect(x, y + 48f, width, 20f),
+                recovering ? $"Hold {data.held_ms} / {holdMs} ms" : $"Hold — / {holdMs} ms");
+            float held = recovering && holdMs > 0 ? (float)data.held_ms / holdMs : 0f;
+            DrawStrikeBar(new Rect(x, y + 69f, width, 7f), held, 1f, color);
+
+            if (data.motion != null)
+            {
+                StrikeHudMotion motion = data.motion;
+                string openness = motion.openness >= 0f ? $" | r {motion.openness:F2}" : "";
+                GUI.Label(new Rect(x, y + 79f, width, 19f), $"MP {motion.shape} {motion.score:P0}/{motion.min_score:P0}{openness}");
+                DrawMotionThreshold(x, y + 100f, width, "PUNCH", "fist", motion.punch, color);
+                DrawMotionThreshold(x, y + 143f, width, "PALM", "palm", motion.palm, color);
+            }
+
+            if (data.last_strike != null)
+            {
+                StrikeHudDecision last = data.last_strike;
+                string kind = last.kind == "PUNCH_STRAIGHT" ? "Punch" : "Palm";
+                string source = FormatShapeSource(last.source, last.grace_age_ms);
+                GUI.Label(new Rect(x, y + 186f, width, 19f), $"Last {kind} | {source} | {last.trigger}");
+                string detail = last.palm_also_ready ? " | punch priority"
+                    : (last.source == "geometry" && last.openness >= 0f ? $" | r {last.openness:F2}" : "");
+                GUI.Label(new Rect(x, y + 204f, width, 19f), $"At strike: {last.shape} {last.score:P0}{detail}");
+            }
+        }
+
+        private static void DrawMotionThreshold(float x, float y, float width, string name, string shape,
+            StrikeHudCandidate candidate, Color color)
+        {
+            if (candidate == null) return;
+            string source = candidate.source == "none" ? $"need {shape}" : $"{shape}: {FormatShapeSource(candidate.source, candidate.grace_age_ms)}";
+            if (candidate.confirm_wait_ms > 0) source = $"confirm {candidate.confirm_wait_ms} ms";
+            string percent = candidate.progress < 1f ? $"{Mathf.Min(99, Mathf.FloorToInt(candidate.progress * 100f))}%" : $"{candidate.progress:P0}";
+            GUI.Label(new Rect(x, y, width, 19f), $"{name} {percent} | {source}");
+            DrawStrikeBar(new Rect(x, y + 19f, width, 6f), candidate.progress, 1f, color);
+            string metric = candidate.metric switch
+            {
+                "speed" => $"Scale speed {candidate.value:F2} / {candidate.limit:F2} s⁻¹",
+                "depth" => $"{candidate.value:F2}/{candidate.limit:F2} m/s & {candidate.travel * 100f:F1}/{candidate.travel_limit * 100f:F1} cm",
+                "travel" => $"Forward travel {candidate.value * 100f:F1} / {candidate.limit * 100f:F1} cm",
+                _ => $"Scale gain {candidate.value:P1} / {candidate.limit:P1}"
+            };
+            GUI.Label(new Rect(x, y + 25f, width, 18f), metric);
+        }
+
+        private static string FormatShapeSource(string source, int ageMs)
+        {
+            return source switch
+            {
+                "model" => "model",
+                "geometry" => "landmarks",
+                "grace" => $"grace {ageMs} ms",
+                _ => "—"
+            };
+        }
+
+        private static void DrawStrikeBar(Rect rect, float progress, float threshold, Color color)
+        {
+            Color original = GUI.color;
+            GUI.color = new Color(0.18f, 0.21f, 0.25f);
+            GUI.DrawTexture(rect, Texture2D.whiteTexture);
+            GUI.color = color;
+            GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width * Mathf.Clamp01(progress), rect.height), Texture2D.whiteTexture);
+            GUI.color = Color.white;
+            float marker = Mathf.Min(rect.width - 2f, rect.width * Mathf.Clamp01(threshold));
+            GUI.DrawTexture(new Rect(rect.x + marker, rect.y, 2f, rect.height), Texture2D.whiteTexture);
+            GUI.color = original;
         }
 
         private void DrawVirtualHandRigOverlay(HandRigConfig rig, Camera cam, Color color)
