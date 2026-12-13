@@ -1,15 +1,15 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 
-// One target in a level. t = time (ms from level start) the target reaches the middle of the
-// hit zone, so the schedule can be lined up with music beats later. The spawner works out
-// when to launch it from the speed and the track length.
+// t is the arrival time at the hit-zone center in ms. The spawner calculates launch time
+// from speed and track length. A BLOCK note spawns a pair across both lanes.
 [Serializable]
 public class LevelNote
 {
     public int t;            // ms, arrival at hit zone center
-    public string hand;      // "Left" | "Right"
+    public string hand;      // "Left" | "Right" for single-hand notes; ignored for BLOCK
     public string kind;      // PUNCH_STRAIGHT | BLOCK | OPEN_PALM (empty = PUNCH_STRAIGHT)
     public float speed;      // m/s, 0 = level's defaultSpeed
 }
@@ -33,7 +33,10 @@ public class LevelData
             if (string.IsNullOrEmpty(n.kind)) n.kind = StrikeKinds.PunchStraight;
             if (n.speed <= 0f) n.speed = level.defaultSpeed;
         }
-        level.notes = level.notes.OrderBy(n => n.t).ToArray();
+        // Legacy notes may specify either lane or both at a beat. The first one supplies speed.
+        var blockTimes = new HashSet<int>();
+        level.notes = level.notes.Where(n => n.kind != StrikeKinds.Block || blockTimes.Add(n.t))
+                                 .OrderBy(n => n.t).ToArray();
         return level;
     }
 

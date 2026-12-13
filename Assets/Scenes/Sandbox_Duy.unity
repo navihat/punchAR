@@ -775,6 +775,7 @@ GameObject:
   serializedVersion: 6
   m_Component:
   - component: {fileID: 706801070}
+  - component: {fileID: 706801071}
   m_Layer: 0
   m_Name: HitZones
   m_TagString: Untagged
@@ -799,6 +800,21 @@ Transform:
   - {fileID: 1763905333}
   m_Father: {fileID: 9529201}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &706801071
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 706801069}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9f2e2516a70dc8940b04536f1b505b60, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PunchAR.Targets.HitZoneDisplay
+  spawner: {fileID: 1597251088}
+  leftMarker: {fileID: 1508680276}
+  rightMarker: {fileID: 1763905334}
 --- !u!1 &838152418
 GameObject:
   m_ObjectHideFlags: 0
@@ -1468,17 +1484,20 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::TargetSpawner
   judge: {fileID: 838152419}
-  targetPrefab: {fileID: 0}
+  targetPrefab: {fileID: 7838030032809837857, guid: a5fd2952f6cf8004a905e10d862aea8e, type: 3}
   targetMaterial: {fileID: 2100000, guid: 49ae89b6456abde46886d97732ab7cba, type: 2}
+  levelFile: {fileID: 0}
   spawnOnStart: 1
-  spawnIntervalMs: 1000
+  spawnIntervalMs: 1800
   speed: 5
+  kinds:
+  - PUNCH_STRAIGHT
+  - OPEN_PALM
+  - BLOCK
   spawnZ: 25
   laneX: 0.45
   laneY: 1.3
   targetSize: 0.35
-  kinds:
-  - PUNCH_STRAIGHT
   punchColor: {r: 1, g: 0.55, b: 0.1, a: 1}
   blockColor: {r: 0.2, g: 0.5, b: 1, a: 1}
   openPalmColor: {r: 0.2, g: 0.85, b: 0.35, a: 1}

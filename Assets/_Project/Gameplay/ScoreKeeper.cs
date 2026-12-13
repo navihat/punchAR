@@ -12,12 +12,12 @@ public class ScoreKeeper : MonoBehaviour
     public int Combo { get; private set; }
     public int BestCombo { get; private set; }
     public int Hits { get; private set; }
-    public int Misses { get; private set; }     // targets that flew past
+    public int Misses { get; private set; }
     public int WrongStrikes { get; private set; }
 
     public int Multiplier => Mathf.Min(1 + Combo / comboStep, maxMultiplier);
 
-    // Share of targets broken (hits / (hits + misses)), shared metric with Thái and Duy.
+    // Share of notes hit. The two targets of a BLOCK count as one note.
     public float HitRate => Hits + Misses == 0 ? 0f : (float)Hits / (Hits + Misses);
 
     // Returns points gained (0 unless Hit).

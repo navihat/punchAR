@@ -10,8 +10,7 @@ public enum StrikeResult
     Miss,        // a target flew past the hit zone without a correct strike
 }
 
-// Hit/miss rules. Every strike source (keyboard, UDP "strike" message) calls OnStrike(hand, kind);
-// this is the single place that decides the result.
+// Hit/miss rules for single-hand strikes and paired BLOCK.
 public class StrikeJudge : MonoBehaviour
 {
     [Header("Hit zone (world Z, camera looks toward +Z)")]
@@ -30,6 +29,8 @@ public class StrikeJudge : MonoBehaviour
 
     public StrikeResult OnStrike(string hand, string kind)
     {
+        if (kind == StrikeKinds.Block) return StrikeResult.Ignored;
+
         Target own = NearestInZone(hand);
         StrikeResult result;
         if (own != null)
@@ -38,11 +39,7 @@ public class StrikeJudge : MonoBehaviour
             {
                 Vector3 pos = own.transform.position;
                 own.Break();
-                int points = score != null ? score.Register(StrikeResult.Hit) : 0;
-                Debug.Log($"[StrikeJudge] Hit {hand} {kind} +{points}");
-                Scored?.Invoke(pos, points);
-                Judged?.Invoke(StrikeResult.Hit, hand, kind);
-                return StrikeResult.Hit;
+                return RegisterHit(pos, hand, kind);
             }
             result = StrikeResult.WrongKind;
         }
@@ -59,7 +56,37 @@ public class StrikeJudge : MonoBehaviour
         return result;
     }
 
-    public void ReportMiss(Target t) => Apply(StrikeResult.Miss, t.Hand, t.Kind);
+    public StrikeResult OnBlock()
+    {
+        Target left = NearestInZone(StrikeKinds.Left);
+        Target right = NearestInZone(StrikeKinds.Right);
+        if (left != null && right != null && left.BlockPartner == right)
+        {
+            Vector3 center = (left.transform.position + right.transform.position) * 0.5f;
+            left.Break();
+            right.Break();
+            return RegisterHit(center, StrikeKinds.Both, StrikeKinds.Block);
+        }
+
+        bool otherKindInZone = (left != null && left.Kind != StrikeKinds.Block) ||
+                               (right != null && right.Kind != StrikeKinds.Block);
+        if (!penalizeWrongStrike || !otherKindInZone) return StrikeResult.Ignored;
+
+        Apply(StrikeResult.WrongKind, StrikeKinds.Both, StrikeKinds.Block);
+        return StrikeResult.WrongKind;
+    }
+
+    public void ReportMiss(Target t) =>
+        Apply(StrikeResult.Miss, t.Kind == StrikeKinds.Block ? StrikeKinds.Both : t.Hand, t.Kind);
+
+    StrikeResult RegisterHit(Vector3 position, string hand, string kind)
+    {
+        int points = score != null ? score.Register(StrikeResult.Hit) : 0;
+        Debug.Log($"[StrikeJudge] Hit {hand} {kind} +{points}");
+        Scored?.Invoke(position, points);
+        Judged?.Invoke(StrikeResult.Hit, hand, kind);
+        return StrikeResult.Hit;
+    }
 
     void Apply(StrikeResult result, string hand, string kind)
     {

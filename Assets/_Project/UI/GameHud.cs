@@ -93,7 +93,7 @@ public class GameHud : MonoBehaviour
         string name = level != null ? level.name : "PRACTICE";
         levelName.text = name.ToUpperInvariant();
         infoTitle.text = name;
-        infoDiff.text = level != null ? $"{level.difficulty} · {level.notes.Length} hình" : "Ngẫu nhiên, không giới hạn";
+        infoDiff.text = level != null ? $"{level.difficulty} · {level.notes.Length} lượt" : "Ngẫu nhiên, không giới hạn";
         result.AddToClassList("hidden");
         shownCombo = -1;
     }
@@ -113,8 +113,13 @@ public class GameHud : MonoBehaviour
     void OnJudged(StrikeResult r, string hand, string kind)
     {
         if (r == StrikeResult.Hit || r == StrikeResult.Ignored || spawner == null || judge == null) return;
-        // No target position for misses / wrong strikes: show the label at that lane's hit zone.
-        float x = hand == StrikeKinds.Left ? -spawner.laneX : spawner.laneX;
+        // Place paired results between the lanes.
+        float x = hand switch
+        {
+            StrikeKinds.Both => 0f,
+            StrikeKinds.Left => -spawner.laneX,
+            _ => spawner.laneX,
+        };
         var pos = new Vector3(x, spawner.laneY, judge.hitZoneNearZ + 0.3f);
         AddFloater(r == StrikeResult.Miss ? "MISS" : "SAI", "float-miss", pos);
     }
