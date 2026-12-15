@@ -52,15 +52,29 @@ public class TargetSpawner : MonoBehaviour
     MaterialPropertyBlock block;
     static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
 
-    void Start()
+    // Load in Awake so the HUD / GameFlow see the level in their Start (Start order is not fixed).
+    void Awake()
     {
         if (levelFile != null) Level = LevelData.FromJson(levelFile.text);
+    }
+
+    void Start()
+    {
         if (spawnOnStart) StartLevel();
+    }
+
+    // Stops launching and removes flying targets (no hits / misses counted).
+    public void StopLevel()
+    {
+        foreach (var t in Target.Active.ToArray()) t.Discard();
+        Running = false;
+        Finished = false;
+        ClockMs = 0f;
     }
 
     public void StartLevel()
     {
-        foreach (var t in Target.Active.ToArray()) Destroy(t.gameObject);
+        foreach (var t in Target.Active.ToArray()) t.Discard();
         Finished = false;
         Running = true;
         nextNote = 0;
@@ -144,7 +158,7 @@ public class TargetSpawner : MonoBehaviour
         go.name = $"Target_{hand}_{kind}";
 
         if (!go.TryGetComponent(out Target t)) t = go.AddComponent<Target>();
-        t.Init(hand, kind, speed, judge != null ? judge.hitZoneNearZ : 0f, judge);
+        t.Init(hand, kind, speed, judge != null ? judge.MissZFor(speed) : 0f, judge);
         return t;
     }
 

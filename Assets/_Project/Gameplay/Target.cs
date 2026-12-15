@@ -12,6 +12,7 @@ public class Target : MonoBehaviour
     public string Hand { get; private set; }   // "Left" | "Right"
     public string Kind { get; private set; }   // StrikeKinds.*
     public bool Resolved { get; private set; }
+    public float Speed => speed;
 
     float speed;      // world units per second
     float missZ;      // z where the target counts as missed
@@ -39,6 +40,13 @@ public class Target : MonoBehaviour
             if (judge != null) judge.ReportMiss(this);
             Destroy(gameObject);
         }
+    }
+
+    // Removes the target without counting a hit or a miss (level stopped / restarted).
+    public void Discard()
+    {
+        Resolved = true;
+        Destroy(gameObject);
     }
 
     // Called by StrikeJudge on a correct strike.
