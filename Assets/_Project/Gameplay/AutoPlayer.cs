@@ -3,7 +3,7 @@ using UnityEngine.InputSystem;
 
 // Dev tool: plays the level by itself (press P to toggle). Strikes each target with the right
 // hand and kind once it is deep enough into the hit zone, missing on purpose with missChance.
-// Goes through GameManager.OnStrike like any other strike source. Use it to test HUD, scoring
+// Goes through GameManager like any other strike source. Use it to test HUD, scoring
 // and level files without a webcam.
 public class AutoPlayer : MonoBehaviour
 {
@@ -30,8 +30,16 @@ public class AutoPlayer : MonoBehaviour
         foreach (var t in Target.Active.ToArray())
         {
             if (t.Resolved || decided.Contains(t) || judge.ZAtStrike(t) > strikeZ) continue;
+            if (t.Kind == StrikeKinds.Block)
+            {
+                Target partner = t.BlockPartner;
+                if (partner == null || partner.Resolved || judge.ZAtStrike(partner) > strikeZ) continue;
+                decided.Add(partner);
+            }
             decided.Add(t);
-            if (Random.value >= missChance) gameManager.OnStrike(t.Hand, t.Kind);
+            if (Random.value < missChance) continue;
+            if (t.Kind == StrikeKinds.Block) gameManager.OnBlock();
+            else gameManager.OnStrike(t.Hand, t.Kind);
         }
         decided.RemoveWhere(t => t == null);
     }

@@ -5,14 +5,19 @@ using UnityEngine.InputSystem;
 //   1. UDP "strike" messages from Python (via UdpReceiver event)
 //   2. Keyboard, as a fallback for development without webcam:
 //        F / J = PUNCH_STRAIGHT left / right
-//        D / K = BLOCK          left / right
+//        D + K = BLOCK          both hands
 //        S / L = OPEN_PALM      left / right
-// Both go through the same OnStrike(hand, kind).
+// Both sources use the same judge after the two hands of a BLOCK are confirmed.
 public class GameManager : MonoBehaviour
 {
     public UdpReceiver receiver;
     public StrikeJudge judge;
     public bool keyboardStrikes = true;
+
+    const int LeftBlock = 1;
+    const int RightBlock = 2;
+    long blockTimestamp;
+    int blockHands;
 
     void OnEnable()
     {
@@ -23,11 +28,41 @@ public class GameManager : MonoBehaviour
     void OnDisable()
     {
         if (receiver != null) receiver.OnStrikeReceived -= HandleStrike;
+        blockTimestamp = 0;
+        blockHands = 0;
     }
 
     void HandleStrike(StrikeMessage s)
     {
-        OnStrike(s.hand, s.kind);
+        if (s.kind != StrikeKinds.Block)
+        {
+            OnStrike(s.hand, s.kind);
+            return;
+        }
+
+        int hand = s.hand switch
+        {
+            StrikeKinds.Left => LeftBlock,
+            StrikeKinds.Right => RightBlock,
+            _ => 0,
+        };
+        if (hand == 0 || s.t <= 0 || s.t < blockTimestamp) return;
+
+        // Decision Logic timestamps both hands with the same camera frame. Retain the
+        // newest candidate across Unity frames and discard older or duplicate packets.
+        if (s.t > blockTimestamp)
+        {
+            blockTimestamp = s.t;
+            blockHands = 0;
+        }
+        if ((blockHands & hand) != 0) return;
+
+        blockHands |= hand;
+        if (blockHands == (LeftBlock | RightBlock))
+        {
+            Debug.Log($"[GameManager] BLOCK pair t={blockTimestamp}");
+            OnBlock();
+        }
     }
 
     void Update()
@@ -41,13 +76,17 @@ public class GameManager : MonoBehaviour
         if (kb == null) return;
         if (kb.fKey.wasPressedThisFrame) OnStrike(StrikeKinds.Left, StrikeKinds.PunchStraight);
         if (kb.jKey.wasPressedThisFrame) OnStrike(StrikeKinds.Right, StrikeKinds.PunchStraight);
-        if (kb.dKey.wasPressedThisFrame) OnStrike(StrikeKinds.Left, StrikeKinds.Block);
-        if (kb.kKey.wasPressedThisFrame) OnStrike(StrikeKinds.Right, StrikeKinds.Block);
+        if (kb.dKey.isPressed && kb.kKey.isPressed && (kb.dKey.wasPressedThisFrame || kb.kKey.wasPressedThisFrame))
+            OnBlock();
         if (kb.sKey.wasPressedThisFrame) OnStrike(StrikeKinds.Left, StrikeKinds.OpenPalm);
         if (kb.lKey.wasPressedThisFrame) OnStrike(StrikeKinds.Right, StrikeKinds.OpenPalm);
     }
 
-    // Single entry point for every strike source.
+    public void OnBlock()
+    {
+        if (judge != null) judge.OnBlock();
+    }
+
     public void OnStrike(string hand, string kind)
     {
         if (judge != null) judge.OnStrike(hand, kind);

@@ -39,6 +39,9 @@ class UdpSender:
         self._send({"type": "strike", "t": ev.t, "hand": ev.hand, "kind": ev.kind,
                     "x": _r(ev.x), "y": _r(1 - ev.y)})
 
+    def send_strike_debug(self, snapshot: dict):
+        self._send({"type": "strike_debug", **snapshot})
+
     def send_hand_lost(self, t: int, hand: str):
         self._send({"type": "hand_lost", "t": t, "hand": hand})
 

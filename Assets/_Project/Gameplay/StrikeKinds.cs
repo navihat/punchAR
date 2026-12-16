@@ -8,4 +8,5 @@ public static class StrikeKinds
 
     public const string Left = "Left";
     public const string Right = "Right";
+    internal const string Both = "Both"; // Paired judgement for the HUD, never a UDP hand value.
 }

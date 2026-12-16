@@ -141,13 +141,19 @@ Webcam → LatestFrameCapture → MediaPipe Hands (21 Landmark)
 ### Bộ 3 Cử Chỉ Cốt Lõi:
 1. **Đấm thẳng (`PUNCH_STRAIGHT`):**
    - Hình dạng: Tay nắm chặt (`Closed_Fist`, độ co ngón $r_{open} \le 1.28$).
-   - Động học: Kích thước bàn tay $hand\_size$ (khoảng cách Landmark 0 đến 9) tăng nhanh trong cửa sổ $punch\_window\_ms$ (vận tốc lao về phía camera $v_{scale} \ge 1.30$).
+   - Động học: Trong `punch_window_ms`, kích thước lòng bàn tay phải tăng ít nhất `punch_min_forward_growth` (12% mặc định) và đạt ngưỡng tăng kích thước, tốc độ, hoặc cả vận tốc tiến lẫn quãng đường. Cú tiến rõ từ `punch_immediate_growth` (35%) phát ngay. Mức thấp hơn cần giữ đủ điều kiện trong `punch_confirm_ms` (120 ms) để phân biệt với pha giơ tay chuẩn bị xoè.
 2. **Đấm thủ / Đỡ đòn (`BLOCK`):**
-   - Hình dạng: Tay nắm chặt trước mặt/ngực ($0.18 \le y \le 0.82$).
-   - Động học: Giữ vị trí ổn định liên tục trong thời gian $\ge block\_hold\_ms$ ($120\text{ ms}$), vận tốc di chuyển nhỏ hơn ngưỡng trôi ($v_{planar} \le 0.85$).
+   - Hình dạng và động học: Cả hai tay cùng nắm và giữ ổn định liên tục đủ `block_hold_ms` (120 ms mặc định). Thời gian giữ bắt đầu khi cả hai tay đều đạt điều kiện.
+   - Kết quả: Phát một cặp `strike` cho `Left` và `Right` cùng timestamp. Mở hoặc thả lỏng rõ ít nhất một tay đủ `block_release_ms` (120 ms mặc định) trước khi thủ lại. Mất dấu tay trong lúc giữ không tự kích hoạt lại.
 3. **Xoè tay / Đẩy chưởng (`OPEN_PALM`):**
-   - Hình dạng: Lòng bàn tay mở rộng ($r_{open} \ge 1.48$ hoặc shape `Open_Palm`).
+   - Hình dạng: Lòng bàn tay mở rộng ($r_{open} \ge 1.48$ hoặc shape `Open_Palm` đủ tin cậy). Bằng chứng xoè ở frame hiện tại huỷ ứng viên đấm đang chờ xác nhận.
    - Động học: Đẩy bàn tay về phía trước camera ($scale\_gain \ge 0.12$).
+
+Đấm thẳng và xoè tay phát `strike` ngay khi đạt ngưỡng đẩy tới. Hai cử chỉ dùng chung khoá phục hồi trên từng tay. Để nhận cú mới, tay đó cần thu về ít nhất `strike_return_fraction` (75% mặc định) của biên độ tiến từ vị trí chuẩn bị đến điểm vươn xa nhất, rồi ở trong vùng đã thu đủ `strike_return_hold_ms` (60 ms mặc định). Biên độ được tính trên tín hiệu đã xác nhận cú đánh, tức độ sâu ước lượng hoặc kích thước tay trên ảnh. Cooldown vẫn tính từ lúc phát cú trước. Đổi hình dạng tay, hết cooldown hoặc mất dấu tay chưa đủ để mở khoá.
+
+Khi thử trong Unity, chạy `python -m punchar.main --debug-hud` và bật Debug HUD bằng `F1`. Mỗi tay có thanh `Return` với vạch ngưỡng và thanh `Hold` tính theo ms. Trạng thái lần lượt là `WAIT FOR RETURN`, `HOLD AT RETURN`, `COOLDOWN` nếu còn thời gian chờ, và `READY`. Lệnh mà công cụ ghi phiên `Sandbox_Duy` in ra đã có sẵn `--debug-hud`.
+
+Thanh `PUNCH` và `PALM` đạt 100% khi đủ ngưỡng chuyển động. Cần có dạng tay hợp lệ và tay sẵn sàng thì cú đánh mới phát. `confirm … ms` cho biết cú đấm đang chờ duy trì bằng chứng nắm tay. `Last` giữ lại nguồn nhận dạng của cú vừa phát (`model`, `landmarks` hoặc `grace`) và chỉ số đã kích hoạt.
 
 ---
 
@@ -205,3 +211,43 @@ Chạy bộ test kiểm tra logic chuyển trạng thái và tính đúng đắn
 ```powershell
 python -m pytest tests/ -v
 ```
+
+## 7. Ghi lượt thử tay 3D trên Sandbox_Duy
+
+| Lượt | Cử chỉ | Tay | Động tác |
+|---|---|---|---|
+| #01–05 / #06–10 | `PUNCH_STRAIGHT` | Trái / phải | Nắm tay, đẩy nhanh về phía webcam rồi thu về. |
+| #11–15 | `BLOCK` | Hai tay đồng thời | Nắm và giữ ổn định cả hai tay đủ 120 ms, sau đó thả lỏng. |
+| #16–20 / #21–25 | `OPEN_PALM` | Trái / phải | Xoè lòng bàn tay, đẩy về trước rồi thu về. |
+| #26 | `BLOCK` giữ lâu | Hai tay đồng thời | Giữ cả hai nắm tay khoảng một giây để kiểm tra phát lặp. |
+| #27 / #28 | Đối chứng `BLOCK` | Chỉ trái / chỉ phải | Giữ một nắm tay khoảng một giây. Kỳ vọng không có `strike`. |
+| #29 | Không chủ ý đánh | Tự do | Di chuyển nhẹ hoặc xoè tay tại chỗ. Kỳ vọng không có `strike`. |
+
+Một lần `BLOCK` hợp lệ trong bảng thử cần đúng hai gói `strike` loại `BLOCK`, một `Left` và một `Right` có cùng timestamp. Gói lẻ hoặc cặp phát thêm sẽ bị đánh dấu `review`. Bảng này ghi kỳ vọng nghiệm thu, còn hành vi thực tế phụ thuộc pipeline đang chạy.
+
+1. Từ `python/`, mở PowerShell và chạy `.\.venv\Scripts\python.exe -m tools.record_sandbox_session --save-samples`. Bỏ `--save-samples` nếu chỉ cần bảng và log sự kiện. Có thể thêm `--repetitions 1` để thử nhanh đường ghi trước khi bắt đầu phiên đủ lượt.
+2. Dừng lượt `punchar.main` cũ bằng Ctrl+C nếu đang chạy. Mở PowerShell thứ hai trong `python/` và chạy nguyên lệnh mà công cụ in ra, gồm cả `--config` trỏ tới `pipeline.toml` của phiên hiện tại. Nếu chọn nhầm camera, thêm `--camera 1` ở cuối. Hai cổng trong dòng `Sending to ...` của pipeline phải khớp dòng `Cong phien` của công cụ ghi. Bản config mặc định gửi thẳng vào Unity qua 5005/5006 nên Unity vẫn có thể hiện webcam dù công cụ ghi nhận 0 gói.
+3. Mở `Assets/Scenes/Sandbox_Duy.unity` và bấm Play. Dùng `F1` xem HUD, `F2` xem landmark 2D, `F3` xem xương 3D, `F4` hiệu chuẩn khi giữ tay ở khoảng 50 cm. Kiểm trái/phải, xoay cổ tay, nắm–mở, gập từng ngón và đưa tay ra/vào khung. Khi tay 3D và webcam đã hiện, nhấn Enter ở terminal ghi. Nếu thấy `0 pose` hoặc `0 frame webcam`, kiểm tra lệnh pipeline ở bước 2 và nhấn Enter lại trong cùng phiên.
+4. Sau khi nhận đủ hai luồng, công cụ tự chạy các lượt. Mỗi lượt hiện tay và cử chỉ rồi đếm **3 → 2 → 1**. Thả lỏng tay trong lúc đếm. Khi hiện `DANG GHI`, làm động tác một lần rồi thả lỏng. Công cụ ghi **3 giây mỗi lượt**, riêng lượt không chủ ý đánh ghi **8 giây**, sau đó tự chuyển lượt. Nhấn Ctrl+C nếu muốn dừng, các lượt đã ghi vẫn được lưu. Có thể điền ghi chú vào cột `note` sau khi công cụ kết thúc. Khi xong, dừng `punchar.main` bằng Ctrl+C.
+
+Kết quả nằm trong `results/sandbox-duy-...` ở gốc repo. `trials.csv` có sẵn mọi lượt, số sự kiện khớp, số sự kiện khác, số frame, trạng thái và ghi chú. `pass` nghĩa là đã nhận cả hai luồng và số `strike` đúng kỳ vọng, không có sự kiện dư. `no_data` nghĩa là có ít nhất một luồng không gửi frame trong lượt đó. `strikes.jsonl` ghi toàn bộ `strike`, kể cả giữa các lượt (`trial_id: null`). HUD Unity giữ cú gần nhất, còn Unity Console có log `[StrikeJudge]` của game để đối chiếu việc Unity đã nhận cú.
+
+Khi bật lưu mẫu, `poses.jsonl` chứa landmark trong các lượt, còn `frames.csv` lập chỉ mục JPEG theo `trial_id`, `frame` và `t_ms`. JPEG lấy từ luồng AR đã lật gương, mặc định 640×360. Có thể ghép `pose` với JPEG bằng `frame` và timestamp. Một số frame có thể vắng ở kênh ảnh. Đây là mẫu chẩn đoán, còn nhãn theo lượt cần mốc động tác do người xem clip xác nhận trước khi dùng để chấm từng cú.
+
+Gửi lại `trials.csv`, `strikes.jsonl` và ghi chú về rig. Với lỗi cần xem lại hình, gửi thêm `frames.csv` và các JPEG của đúng `trial_id` qua Drive theo quy ước nhóm.
+
+## 8. Chấm baseline theo từng cú đánh
+
+Chạy từ `python/`. Đặt `$session` thành thư mục của phiên webcam cần chấm.
+
+```powershell
+$session = '..\results\sandbox-duy-20261210-192039-707095'
+.\.venv\Scripts\python.exe -m tools.eval_strikes --session $session --template ..\results\sprint4-labels.csv
+.\.venv\Scripts\python.exe -m tools.eval_strikes --session $session --labels ..\results\sprint4-labels.csv
+```
+
+Giữa hai lệnh, xem JPEG theo `frames.csv` rồi điền `ref_ms = t_ms của frame gán nhãn − start_ms của lượt trong trials.csv`. `clip_id` là `trial_id`. Gán mốc pha đẩy cho đấm và xoè, và mốc đủ 120 ms giữ ổn định hai tay cho `BLOCK`. Kiểm lại tay/cử chỉ thực tế trong ảnh và thêm hoặc bỏ dòng nếu khác kịch bản. Một cú `BLOCK` dùng nhãn `Both`. Đoạn không chủ ý đánh dùng dòng `NO_STRIKE` với `start_ms`, `end_ms` tính từ đầu lượt. Có thể đưa chỉ các dòng `NO_STRIKE` vào file nhãn riêng để đo kích hoạt nhầm trước khi gán xong các cú.
+
+Công cụ ghép một-một trong cùng lượt, mặc định **±150 ms**. Ưu tiên gói đúng tay và loại, sau đó ghép các gói còn lại theo thời điểm để phân biệt nhầm tay, nhầm loại và nhầm cả hai. Nhãn không có gói ghép là `missed`. Gói không có nhãn ghép là `extra`. Hai gói `BLOCK` trái/phải cùng timestamp tính là một cú. Gói rời được chấm theo tay của gói đó.
+
+`summary.csv` có tổng và từng tay/cử chỉ. `details.csv` có thời gian nhãn, thời gian dự đoán và loại lỗi. `report.txt` ghi phiên, file nhãn, cửa sổ ghép và kích hoạt nhầm/phút. Chỉ các đoạn `NO_STRIKE` đóng góp vào mẫu số phút. Các đoạn trùng nhau được gộp và sự kiện trong đó cũng nằm trong cột `extra`. Log ngoài các lượt có nhãn được ghi vào số gói chưa chấm. Dùng `--output` nếu muốn chọn thư mục báo cáo mới.

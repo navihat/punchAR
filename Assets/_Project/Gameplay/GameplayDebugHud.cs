@@ -29,7 +29,7 @@ public class GameplayDebugHud : MonoBehaviour
         GUILayout.Label($"Score {score.Score}   Combo {score.Combo}  x{score.Multiplier}", style);
         GUILayout.Label($"Hit {score.Hits}   Miss {score.Misses}   Wrong {score.WrongStrikes}   Hit rate {score.HitRate:P0}", style);
         if (Time.time - lastTime < 1f) GUILayout.Label(last, style);
-        GUILayout.Label("Keys: F/J punch  D/K block  S/L open palm (left/right)", style);
+        GUILayout.Label("Keys: F/J punch  D+K block  S/L open palm (left/right)", style);
         GUILayout.EndArea();
     }
 }

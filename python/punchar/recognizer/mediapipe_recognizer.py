@@ -6,6 +6,7 @@ from mediapipe.tasks.python import vision
 
 from punchar.paths import MODEL_PATH
 from punchar.recognizer.base import FrameResult, HandResult, Recognizer
+from punchar.recognizer.handedness import HandednessStabilizer
 
 # Canned gestures of the official MediaPipe model
 GESTURES = [
@@ -68,13 +69,17 @@ def draw_result(frame, result):
 class MediaPipeRecognizer(Recognizer):
     """Baseline adapter. Expects frames already mirrored, so handedness is the player's."""
 
-    def __init__(self, num_hands=2, det_conf=0.5, presence_conf=0.5, track_conf=0.5):
+    def __init__(self, num_hands=2, det_conf=0.5, presence_conf=0.5, track_conf=0.5, *,
+                 handedness_memory_ms=250, handedness_match_radius=0.18, duplicate_hand_radius=0.055):
         self.params = (num_hands, det_conf, presence_conf, track_conf)
         self._rec = None
         self._last_ts = -1
+        self._handedness = HandednessStabilizer(handedness_memory_ms, handedness_match_radius, duplicate_hand_radius)
 
     def load(self):
         self._rec = create_recognizer("video", *self.params)
+        self._last_ts = -1
+        self._handedness.reset()
 
     def predict(self, image, frame_id, timestamp_ms):
         # VIDEO mode requires strictly increasing timestamps
@@ -95,7 +100,7 @@ class MediaPipeRecognizer(Recognizer):
                 landmarks=[(lm.x, lm.y, lm.z) for lm in lms],
                 world_landmarks=[(lm.x, lm.y, lm.z) for lm in result.hand_world_landmarks[i]],
             ))
-        return FrameResult(frame_id, timestamp_ms, hands)
+        return FrameResult(frame_id, timestamp_ms, self._handedness.update(hands, timestamp_ms))
 
     def close(self):
         if self._rec:

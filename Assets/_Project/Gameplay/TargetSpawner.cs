@@ -4,7 +4,7 @@ using UnityEngine;
 
 // The launcher. Two modes:
 //   - levelFile set: launches targets on the schedule in the level JSON (see LevelData).
-//   - levelFile empty: one target every spawnIntervalMs on a random side (endless practice).
+//   - levelFile empty: one note every spawnIntervalMs (endless practice).
 public class TargetSpawner : MonoBehaviour
 {
     [Header("Refs")]
@@ -133,6 +133,18 @@ public class TargetSpawner : MonoBehaviour
     }
 
     public Target Spawn(string hand, string kind, float speed)
+    {
+        if (kind != StrikeKinds.Block)
+            return SpawnSingle(hand, kind, speed);
+
+        Target left = SpawnSingle(StrikeKinds.Left, kind, speed);
+        Target right = SpawnSingle(StrikeKinds.Right, kind, speed);
+        left.BlockPartner = right;
+        right.BlockPartner = left;
+        return hand == StrikeKinds.Right ? right : left;
+    }
+
+    Target SpawnSingle(string hand, string kind, float speed)
     {
         float x = hand == StrikeKinds.Left ? -laneX : laneX;
         var pos = new Vector3(x, laneY, spawnZ);

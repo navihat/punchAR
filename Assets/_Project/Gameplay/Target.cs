@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -13,6 +14,9 @@ public class Target : MonoBehaviour
     public string Kind { get; private set; }   // StrikeKinds.*
     public bool Resolved { get; private set; }
     public float Speed => speed;
+    internal Target BlockPartner { get; set; }
+
+    public event Action<StrikeResult> Completed;
 
     float speed;      // world units per second
     float missZ;      // z where the target counts as missed
@@ -32,14 +36,24 @@ public class Target : MonoBehaviour
 
     void Update()
     {
-        if (Resolved) return;
-        transform.position += Vector3.back * (speed * Time.deltaTime);
-        if (transform.position.z < missZ)
+        Target partner = BlockPartner;
+        if (Resolved || (partner != null && Hand == StrikeKinds.Right)) return;
+
+        Vector3 position = transform.position + Vector3.back * (speed * Time.deltaTime);
+        transform.position = position;
+        if (partner != null)
         {
-            Resolved = true;
-            if (judge != null) judge.ReportMiss(this);
-            Destroy(gameObject);
+            // Advance both halves together so Update order cannot split the scoring window.
+            Vector3 otherPosition = partner.transform.position;
+            otherPosition.z = position.z;
+            partner.transform.position = otherPosition;
         }
+
+        if (position.z >= missZ) return;
+
+        Complete(StrikeResult.Miss);
+        if (partner != null) partner.Complete(StrikeResult.Miss);
+        if (judge != null) judge.ReportMiss(this);
     }
 
     // Removes the target without counting a hit or a miss (level stopped / restarted).
@@ -50,11 +64,21 @@ public class Target : MonoBehaviour
     }
 
     // Called by StrikeJudge on a correct strike.
-    public void Break()
+    public void Break() => Complete(StrikeResult.Hit);
+
+    void Complete(StrikeResult result)
     {
         if (Resolved) return;
         Resolved = true;
-        // TODO (Duy, Targets/): replace with break effect from the target prefab.
+        try
+        {
+            Completed?.Invoke(result);
+        }
+        catch (Exception ex)
+        {
+            // Feedback failures should not leave the game waiting for a resolved target.
+            Debug.LogException(ex, this);
+        }
         Destroy(gameObject);
     }
 }
