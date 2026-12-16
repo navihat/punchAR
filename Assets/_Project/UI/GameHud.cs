@@ -4,14 +4,16 @@ using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 // In-game HUD (UI Toolkit, GameHud.uxml / GameHud.uss): score panel, progress bar,
-// big combo counter, floating "+points" / "MISS" labels, end-of-level result card.
-// Only reads gameplay state and listens to StrikeJudge / TargetSpawner events.
+// big combo counter, floating "+points" / "MISS" labels, and the screens driven by GameFlow
+// (menu, countdown, pause, result). Only reads gameplay state and listens to events.
+// Without a GameFlow the HUD works as before: result card at the end, R to replay.
 [RequireComponent(typeof(UIDocument))]
 public class GameHud : MonoBehaviour
 {
     public ScoreKeeper score;
     public StrikeJudge judge;
     public TargetSpawner spawner;
+    public GameFlow flow;
     public Camera cam;
 
     [Header("Floating labels")]
@@ -22,11 +24,14 @@ public class GameHud : MonoBehaviour
     [Tooltip("Big combo counter shows from this combo up.")]
     public int comboBannerFrom = 3;
 
-    VisualElement root, progressFill, comboBanner, floatLayer, result;
+    VisualElement root, progressFill, comboBanner, floatLayer, result, menu, countdown, pause, resultButtons;
     Label levelName, scoreL, comboL, multL, ratingL, infoTitle, infoDiff, hitRate, hitMiss;
-    Label comboBig, comboRating, resultLevel, resultScore, resultCombo, resultRate;
+    Label comboBig, comboRating, resultLevel, resultScore, resultCombo, resultRate, resultBest, resultHint;
+    Label menuLevel, menuLevelSub, menuBest, countdownNum;
 
     int shownCombo = -1;
+    int shownCount = -1;
+    FlowState prevState = FlowState.Menu;
 
     struct Floater { public Label label; public float t0; public Vector2 pos; }
     readonly List<Floater> floaters = new List<Floater>();
@@ -40,6 +45,10 @@ public class GameHud : MonoBehaviour
         comboBanner = root.Q("combo-banner");
         floatLayer = root.Q("float-layer");
         result = root.Q("result");
+        menu = root.Q("menu");
+        countdown = root.Q("countdown");
+        pause = root.Q("pause");
+        resultButtons = root.Q("result-buttons");
         levelName = root.Q<Label>("level-name");
         scoreL = root.Q<Label>("score");
         comboL = root.Q<Label>("combo");
@@ -55,6 +64,12 @@ public class GameHud : MonoBehaviour
         resultScore = root.Q<Label>("result-score");
         resultCombo = root.Q<Label>("result-combo");
         resultRate = root.Q<Label>("result-rate");
+        resultBest = root.Q<Label>("result-best");
+        resultHint = root.Q<Label>("result-hint");
+        menuLevel = root.Q<Label>("menu-level");
+        menuLevelSub = root.Q<Label>("menu-level-sub");
+        menuBest = root.Q<Label>("menu-best");
+        countdownNum = root.Q<Label>("countdown-num");
 
         if (judge != null)
         {
@@ -65,9 +80,27 @@ public class GameHud : MonoBehaviour
         {
             spawner.LevelStarted += OnLevelStarted;
             spawner.LevelFinished += OnLevelFinished;
-            root.Q("swatch-punch").style.backgroundColor = spawner.punchColor;
-            root.Q("swatch-block").style.backgroundColor = spawner.blockColor;
-            root.Q("swatch-palm").style.backgroundColor = spawner.openPalmColor;
+            Paint("swatch-punch", spawner.punchColor);
+            Paint("swatch-block", spawner.blockColor);
+            Paint("swatch-palm", spawner.openPalmColor);
+            Paint("menu-swatch-punch", spawner.punchColor);
+            Paint("menu-swatch-block", spawner.blockColor);
+            Paint("menu-swatch-palm", spawner.openPalmColor);
+        }
+        if (flow != null)
+        {
+            flow.StateChanged += ApplyState;
+            Click("btn-start", flow.StartCountdown);
+            Click("btn-quit", flow.Quit);
+            Click("btn-resume", flow.Resume);
+            Click("btn-pause-menu", flow.BackToMenu);
+            Click("btn-replay", flow.StartCountdown);
+            Click("btn-result-menu", flow.BackToMenu);
+            resultHint.text = "Xoè tay hoặc Enter để chơi lại · M về menu";
+        }
+        else
+        {
+            resultButtons.AddToClassList("hidden");
         }
     }
 
@@ -83,9 +116,87 @@ public class GameHud : MonoBehaviour
             spawner.LevelStarted -= OnLevelStarted;
             spawner.LevelFinished -= OnLevelFinished;
         }
+        if (flow != null) flow.StateChanged -= ApplyState;
     }
 
-    void Start() => OnLevelStarted();
+    void Start()
+    {
+        OnLevelStarted();
+        if (flow != null) ApplyState(flow.State);
+    }
+
+    void Paint(string name, Color c)
+    {
+        var e = root.Q(name);
+        if (e != null) e.style.backgroundColor = c;
+    }
+
+    void Click(string name, System.Action action)
+    {
+        var b = root.Q<Button>(name);
+        if (b != null) b.clicked += action;
+    }
+
+    // ---------- screens ----------
+
+    void ApplyState(FlowState s)
+    {
+        bool go = s == FlowState.Playing && prevState == FlowState.Countdown;
+        prevState = s;
+        root.EnableInClassList("in-menu", s == FlowState.Menu);
+        menu.EnableInClassList("hidden", s != FlowState.Menu);
+        countdown.EnableInClassList("hidden", s != FlowState.Countdown && !go);
+        countdown.Q<Label>(className: "countdown-hint").EnableInClassList("hidden", go);
+        if (go)
+        {
+            countdownNum.text = "GO!";
+            countdown.schedule.Execute(() =>
+            {
+                if (flow.State != FlowState.Countdown) countdown.AddToClassList("hidden");
+            }).StartingIn(600);
+        }
+        pause.EnableInClassList("hidden", s != FlowState.Paused);
+        result.EnableInClassList("hidden", s != FlowState.Result);
+
+        switch (s)
+        {
+            case FlowState.Menu:
+                FillMenu();
+                ClearFloaters();
+                break;
+            case FlowState.Countdown:
+                OnLevelStarted();
+                ClearFloaters();
+                shownCount = -1;
+                comboBanner.AddToClassList("faded");
+                if (spawner != null) progressFill.style.width = Length.Percent(0f);
+                break;
+            case FlowState.Result:
+                FillResult();
+                comboBanner.AddToClassList("faded");
+                break;
+        }
+    }
+
+    void FillMenu()
+    {
+        var level = spawner != null ? spawner.Level : null;
+        menuLevel.text = level != null ? level.name : "Luyện tập";
+        menuLevelSub.text = level != null
+            ? $"{level.difficulty} · {level.notes.Length} hình · {level.DurationMs / 1000} giây"
+            : "Ngẫu nhiên, không giới hạn";
+        menuBest.text = flow != null && flow.BestScore > 0 ? flow.BestScore.ToString("N0") : "-";
+    }
+
+    void FillResult()
+    {
+        resultLevel.text = spawner != null && spawner.Level != null ? spawner.Level.name : "";
+        resultScore.text = score.Score.ToString("N0");
+        resultCombo.text = score.BestCombo.ToString();
+        resultRate.text = Pct(score.HitRate);
+        if (flow == null) resultBest.text = "";
+        else resultBest.text = flow.NewBest ? "KỶ LỤC MỚI!" : $"Kỷ lục: {flow.BestScore:N0}";
+    }
 
     void OnLevelStarted()
     {
@@ -94,19 +205,19 @@ public class GameHud : MonoBehaviour
         levelName.text = name.ToUpperInvariant();
         infoTitle.text = name;
         infoDiff.text = level != null ? $"{level.difficulty} · {level.notes.Length} lượt" : "Ngẫu nhiên, không giới hạn";
-        result.AddToClassList("hidden");
+        if (flow == null) result.AddToClassList("hidden");
         shownCombo = -1;
     }
 
     void OnLevelFinished()
     {
-        resultLevel.text = spawner.Level != null ? spawner.Level.name : "";
-        resultScore.text = score.Score.ToString("N0");
-        resultCombo.text = score.BestCombo.ToString();
-        resultRate.text = Pct(score.HitRate);
+        if (flow != null) return;   // GameFlow shows the result screen
+        FillResult();
         result.RemoveFromClassList("hidden");
         comboBanner.AddToClassList("faded");
     }
+
+    // ---------- floating labels ----------
 
     void OnScored(Vector3 worldPos, int points) => AddFloater($"+{points}", "float-points", worldPos);
 
@@ -137,16 +248,25 @@ public class GameHud : MonoBehaviour
         Place(label, p, 0f);
     }
 
+    void ClearFloaters()
+    {
+        foreach (var f in floaters) f.label.RemoveFromHierarchy();
+        floaters.Clear();
+    }
+
     static void Place(Label l, Vector2 p, float rise)
     {
         l.style.left = p.x;
         l.style.top = p.y - rise;
     }
 
+    // ---------- per frame ----------
+
     void Update()
     {
         if (score != null) UpdateStats();
-        if (spawner != null) progressFill.style.width = Length.Percent(spawner.Progress * 100f);
+        if (spawner != null && spawner.Running) progressFill.style.width = Length.Percent(spawner.Progress * 100f);
+        if (flow != null && flow.State == FlowState.Countdown) UpdateCountdown();
 
         for (int i = floaters.Count - 1; i >= 0; i--)
         {
@@ -162,12 +282,27 @@ public class GameHud : MonoBehaviour
             f.label.style.opacity = k < 0.6f ? 1f : 1f - (k - 0.6f) / 0.4f;
         }
 
+        // Without GameFlow: R replays after the level.
         var kb = Keyboard.current;
-        if (kb != null && kb.rKey.wasPressedThisFrame && spawner != null && spawner.Finished)
+        if (flow == null && kb != null && kb.rKey.wasPressedThisFrame && spawner != null && spawner.Finished)
         {
             score.ResetAll();
             spawner.StartLevel();
         }
+        else if (flow != null && kb != null && kb.rKey.wasPressedThisFrame && flow.State == FlowState.Result)
+        {
+            flow.StartCountdown();
+        }
+    }
+
+    void UpdateCountdown()
+    {
+        int n = Mathf.CeilToInt(flow.CountdownLeftMs / 1000f);
+        if (n == shownCount) return;
+        shownCount = n;
+        countdownNum.text = n > 0 ? n.ToString() : "GO!";
+        countdownNum.AddToClassList("pop");
+        countdownNum.schedule.Execute(() => countdownNum.RemoveFromClassList("pop")).StartingIn(60);
     }
 
     void UpdateStats()
@@ -185,7 +320,8 @@ public class GameHud : MonoBehaviour
         comboBig.text = shownCombo.ToString();
         comboRating.text = Rating(shownCombo);
 
-        if (shownCombo >= comboBannerFrom)
+        bool playing = flow == null || flow.State == FlowState.Playing;
+        if (shownCombo >= comboBannerFrom && playing)
         {
             comboBanner.RemoveFromClassList("faded");
             if (up)

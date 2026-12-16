@@ -256,3 +256,141 @@
     margin-top: 18px;
     -unity-text-align: middle-center;
 }
+
+/* ---------- screens driven by GameFlow ---------- */
+.in-menu #top-bar,
+.in-menu #score-panel,
+.in-menu #info-panel,
+.in-menu #combo-banner {
+    display: none;
+}
+
+.menu {
+    position: absolute;
+    top: 9%;
+    bottom: 9%;
+    left: 33%;
+    right: 33%;
+    padding: 26px 36px;
+    background-color: rgba(255, 255, 255, 0.72);
+    justify-content: center;
+}
+
+.menu-title {
+    color: rgb(255, 136, 30);
+    font-size: 64px;
+    letter-spacing: 14px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    margin: 0;
+}
+
+.menu-best-caption {
+    margin-top: 12px;
+}
+
+.howto {
+    color: rgb(32, 40, 62);
+    font-size: 18px;
+    white-space: normal;
+    -unity-text-align: middle-center;
+    margin-bottom: 6px;
+}
+
+.legend-inline {
+    flex-direction: row;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.btn {
+    background-color: rgba(255, 255, 255, 0.75);
+    border-width: 0;
+    border-radius: 14px;
+    color: rgb(32, 40, 62);
+    font-size: 22px;
+    -unity-font-style: bold;
+    padding: 10px 24px;
+    margin: 8px 6px 0 6px;
+}
+
+.btn:hover {
+    background-color: rgb(255, 255, 255);
+}
+
+.btn-primary {
+    background-color: rgb(255, 136, 30);
+    color: rgb(255, 255, 255);
+    font-size: 28px;
+    letter-spacing: 6px;
+    padding: 14px 24px;
+}
+
+.btn-primary:hover {
+    background-color: rgb(255, 162, 76);
+}
+
+.btn-small {
+    font-size: 17px;
+    padding: 6px 18px;
+    align-self: center;
+    background-color: rgba(255, 255, 255, 0.4);
+}
+
+.grow {
+    flex-grow: 1;
+}
+
+.best-badge {
+    color: rgb(255, 136, 30);
+    font-size: 20px;
+    letter-spacing: 4px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    margin: 0;
+}
+
+.pause {
+    position: absolute;
+    top: 30%;
+    left: 38%;
+    right: 38%;
+    padding: 28px 32px;
+    background-color: rgba(255, 255, 255, 0.78);
+}
+
+.countdown {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 0;
+    bottom: 0;
+    align-items: center;
+    justify-content: center;
+}
+
+.countdown-num {
+    color: rgb(255, 255, 255);
+    font-size: 220px;
+    -unity-font-style: bold;
+    -unity-text-outline-width: 3px;
+    -unity-text-outline-color: rgba(28, 36, 64, 0.55);
+    text-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+    transition-property: scale, opacity;
+    transition-duration: 0.25s, 0.25s;
+    transition-timing-function: ease-out-back, ease-out;
+    margin: 0;
+}
+
+.countdown-num.pop {
+    scale: 1.35 1.35;
+    opacity: 0.6;
+}
+
+.countdown-hint {
+    color: rgb(255, 255, 255);
+    font-size: 26px;
+    letter-spacing: 4px;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+}

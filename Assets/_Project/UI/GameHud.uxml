@@ -52,6 +52,41 @@
         <!-- Floating "+150" / "MISS" labels are added here at runtime -->
         <ui:VisualElement name="float-layer" class="float-layer" picking-mode="Ignore" />
 
+        <!-- Main menu (GameFlow) -->
+        <ui:VisualElement name="menu" class="glass menu hidden">
+            <ui:Label class="menu-title" text="PUNCH AR" />
+            <ui:Label class="info-sub" text="Đấm vỡ khối bằng tay thật trước webcam" />
+            <ui:VisualElement class="divider" />
+            <ui:Label name="menu-level" class="info-title" text="" />
+            <ui:Label name="menu-level-sub" class="info-sub" text="" />
+            <ui:Label class="caption menu-best-caption" text="KỶ LỤC" />
+            <ui:Label name="menu-best" class="value" text="0" />
+            <ui:VisualElement class="divider" />
+            <ui:Label class="howto" text="Hình bay bên nào, dùng tay bên đó. Màu hình cho biết cử chỉ:" />
+            <ui:VisualElement class="legend-inline">
+                <ui:VisualElement class="legend-row"><ui:VisualElement name="menu-swatch-punch" class="swatch" /><ui:Label class="legend-text" text="Đấm thẳng" /></ui:VisualElement>
+                <ui:VisualElement class="legend-row"><ui:VisualElement name="menu-swatch-block" class="swatch" /><ui:Label class="legend-text" text="Đấm thủ" /></ui:VisualElement>
+                <ui:VisualElement class="legend-row"><ui:VisualElement name="menu-swatch-palm" class="swatch" /><ui:Label class="legend-text" text="Xoè tay" /></ui:VisualElement>
+            </ui:VisualElement>
+            <ui:Button name="btn-start" class="btn btn-primary" text="BẮT ĐẦU" />
+            <ui:Label class="hint" text="hoặc xoè tay trước webcam · Enter" />
+            <ui:Button name="btn-quit" class="btn btn-small" text="Thoát" />
+        </ui:VisualElement>
+
+        <!-- 3, 2, 1 before the level -->
+        <ui:VisualElement name="countdown" class="countdown hidden" picking-mode="Ignore">
+            <ui:Label name="countdown-num" class="countdown-num" text="3" />
+            <ui:Label class="countdown-hint" text="Giơ hai tay lên trước webcam" />
+        </ui:VisualElement>
+
+        <!-- Esc during play -->
+        <ui:VisualElement name="pause" class="glass pause hidden">
+            <ui:Label class="result-title" text="TẠM DỪNG" />
+            <ui:Button name="btn-resume" class="btn btn-primary" text="TIẾP TỤC" />
+            <ui:Button name="btn-pause-menu" class="btn" text="Về menu" />
+            <ui:Label class="hint" text="Esc tiếp tục · M về menu" />
+        </ui:VisualElement>
+
         <!-- End of level -->
         <ui:VisualElement name="result" class="glass result hidden">
             <ui:Label class="result-title" text="HOÀN THÀNH" />
@@ -59,11 +94,16 @@
             <ui:VisualElement class="divider" />
             <ui:Label class="caption" text="SCORE" />
             <ui:Label name="result-score" class="value big" text="0" />
+            <ui:Label name="result-best" class="best-badge" text="" />
             <ui:VisualElement class="result-row">
                 <ui:VisualElement class="stat"><ui:Label class="caption" text="BEST COMBO" /><ui:Label name="result-combo" class="value" text="0" /></ui:VisualElement>
                 <ui:VisualElement class="stat"><ui:Label class="caption" text="HIT RATE" /><ui:Label name="result-rate" class="value" text="0%" /></ui:VisualElement>
             </ui:VisualElement>
-            <ui:Label class="hint" text="Nhấn R để chơi lại" />
+            <ui:VisualElement name="result-buttons" class="result-row">
+                <ui:Button name="btn-replay" class="btn btn-primary grow" text="CHƠI LẠI" />
+                <ui:Button name="btn-result-menu" class="btn grow" text="Về menu" />
+            </ui:VisualElement>
+            <ui:Label name="result-hint" class="hint" text="Nhấn R để chơi lại" />
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

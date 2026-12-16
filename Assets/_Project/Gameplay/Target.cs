@@ -13,6 +13,7 @@ public class Target : MonoBehaviour
     public string Hand { get; private set; }   // "Left" | "Right"
     public string Kind { get; private set; }   // StrikeKinds.*
     public bool Resolved { get; private set; }
+    public float Speed => speed;
     internal Target BlockPartner { get; set; }
 
     public event Action<StrikeResult> Completed;
@@ -55,6 +56,14 @@ public class Target : MonoBehaviour
         if (judge != null) judge.ReportMiss(this);
     }
 
+    // Removes the target without counting a hit or a miss (level stopped / restarted).
+    public void Discard()
+    {
+        Resolved = true;
+        Destroy(gameObject);
+    }
+
+    // Called by StrikeJudge on a correct strike.
     public void Break() => Complete(StrikeResult.Hit);
 
     void Complete(StrikeResult result)

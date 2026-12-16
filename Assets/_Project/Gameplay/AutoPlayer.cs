@@ -29,11 +29,11 @@ public class AutoPlayer : MonoBehaviour
         float strikeZ = Mathf.Lerp(judge.hitZoneFarZ, judge.hitZoneNearZ, strikeDepth);
         foreach (var t in Target.Active.ToArray())
         {
-            if (t.Resolved || decided.Contains(t) || t.transform.position.z > strikeZ) continue;
+            if (t.Resolved || decided.Contains(t) || judge.ZAtStrike(t) > strikeZ) continue;
             if (t.Kind == StrikeKinds.Block)
             {
                 Target partner = t.BlockPartner;
-                if (partner == null || partner.Resolved || partner.transform.position.z > strikeZ) continue;
+                if (partner == null || partner.Resolved || judge.ZAtStrike(partner) > strikeZ) continue;
                 decided.Add(partner);
             }
             decided.Add(t);

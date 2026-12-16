@@ -20,6 +20,12 @@ public class StrikeJudge : MonoBehaviour
     [Tooltip("Wrong kind / wrong hand breaks the combo. Off = such strikes do nothing.")]
     public bool penalizeWrongStrike = true;
 
+    [Header("Latency compensation")]
+    [Tooltip("Time from the player's real move to the strike event reaching Unity (webcam + recognizer + " +
+             "gesture window + UDP), in ms. A strike is judged against where each target was that long ago, " +
+             "and a target counts as missed only that much later. 0 = off.")]
+    [Range(0, 400)] public int latencyCompMs = 150;
+
     public ScoreKeeper score;
 
     // (result, hand, kind) for HUD, sound, effects.
@@ -88,6 +94,12 @@ public class StrikeJudge : MonoBehaviour
         return StrikeResult.Hit;
     }
 
+    // Where the target was latencyCompMs ago, i.e. when the player actually moved.
+    public float ZAtStrike(Target t) => t.transform.position.z + t.Speed * latencyCompMs / 1000f;
+
+    // A target at this speed is missed once a strike arriving now could no longer hit it.
+    public float MissZFor(float speed) => hitZoneNearZ - speed * latencyCompMs / 1000f;
+
     void Apply(StrikeResult result, string hand, string kind)
     {
         if (score != null) score.Register(result);
@@ -102,9 +114,9 @@ public class StrikeJudge : MonoBehaviour
         foreach (var t in Target.Active)
         {
             if (t.Resolved || t.Hand != hand) continue;
-            float z = t.transform.position.z;
+            float z = ZAtStrike(t);
             if (z < hitZoneNearZ || z > hitZoneFarZ) continue;
-            if (best == null || z < best.transform.position.z) best = t;
+            if (best == null || z < ZAtStrike(best)) best = t;
         }
         return best;
     }
