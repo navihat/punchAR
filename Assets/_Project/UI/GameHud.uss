@@ -464,3 +464,92 @@
     -unity-text-align: middle-right;
     margin: 0;
 }
+
+/* ======================================================================
+   Night neon theme (overrides the light glass colours above)
+   ====================================================================== */
+.glass,
+.menu, .pause, .result, .board {
+    background-color: rgba(10, 12, 32, 0.68);
+    border-color: rgba(90, 210, 255, 0.55);
+    border-width: 2px;
+}
+.stat-main { background-color: rgba(90, 210, 255, 0.12); }
+.caption { color: rgb(130, 190, 255); }
+.value, .info-title, .legend-text, .howto, .board-score { color: rgb(240, 246, 255); }
+.info-sub, .hint, .rank-badge, .board-detail { color: rgb(160, 176, 214); }
+.board-date { color: rgb(120, 136, 180); }
+.divider { background-color: rgba(90, 210, 255, 0.3); }
+.progress-track { background-color: rgba(90, 210, 255, 0.16); }
+.progress-fill { background-color: rgb(80, 225, 255); }
+.swatch { border-color: rgba(255, 255, 255, 0.6); }
+.menu-title {
+    color: rgb(80, 225, 255);
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: rgb(255, 70, 200);
+    text-shadow: 0 0 16px rgba(80, 225, 255, 0.9);
+}
+.result-title, .best-badge, .rating, .board-rank { color: rgb(255, 92, 210); }
+.btn { background-color: rgba(90, 210, 255, 0.16); color: rgb(220, 240, 255); }
+.btn:hover { background-color: rgba(90, 210, 255, 0.32); }
+.btn-small { background-color: rgba(255, 255, 255, 0.08); }
+.btn-primary {
+    background-color: rgb(255, 70, 200);
+    color: rgb(255, 255, 255);
+}
+.btn-primary:hover { background-color: rgb(255, 120, 220); }
+.board-row.current { background-color: rgba(255, 70, 200, 0.75); }
+.combo-rating { color: rgb(80, 225, 255); }
+
+/* ---------- timing grades (PERFECT / GREAT / GOOD) ---------- */
+.float-grade {
+    font-size: 30px;
+    letter-spacing: 3px;
+    -unity-font-style: bold;
+    -unity-text-outline-width: 1px;
+}
+.grade-perfect { color: rgb(80, 225, 255); -unity-text-outline-color: rgb(255, 70, 200); }
+.grade-great { color: rgb(150, 255, 160); -unity-text-outline-color: rgba(0, 60, 20, 0.7); }
+.grade-good { color: rgb(255, 220, 120); -unity-text-outline-color: rgba(60, 40, 0, 0.7); }
+
+/* ---------- FEVER ---------- */
+.fever-banner {
+    position: absolute;
+    top: 13%;
+    left: 0;
+    right: 0;
+    -unity-text-align: middle-center;
+    font-size: 54px;
+    letter-spacing: 18px;
+    -unity-font-style: bold;
+    color: rgb(255, 230, 90);
+    -unity-text-outline-width: 2px;
+    -unity-text-outline-color: rgb(255, 70, 200);
+    text-shadow: 0 0 22px rgba(255, 70, 200, 0.9);
+    opacity: 0;
+    scale: 0.6 0.6;
+    transition-property: opacity, scale;
+    transition-duration: 0.25s, 0.35s;
+    transition-timing-function: ease-out, ease-out-back;
+}
+.fever .fever-banner { opacity: 1; scale: 1 1; }
+.fever .progress-fill { background-color: rgb(255, 230, 90); }
+.fever .glass { border-color: rgba(255, 70, 200, 0.85); }
+
+/* ---------- result stars ---------- */
+.stars {
+    flex-direction: row;
+    justify-content: center;
+    margin: 4px 0 2px 0;
+}
+.star {
+    width: 54px;
+    height: 54px;
+    margin: 0 6px;
+    scale: 0.2 0.2;
+    opacity: 0;
+    transition-property: scale, opacity;
+    transition-duration: 0.35s, 0.2s;
+    transition-timing-function: ease-out-back, ease-out;
+}
+.star.shown { scale: 1 1; opacity: 1; }

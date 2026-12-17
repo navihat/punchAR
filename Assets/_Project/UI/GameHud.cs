@@ -14,18 +14,24 @@ public class GameHud : MonoBehaviour
     public StrikeJudge judge;
     public TargetSpawner spawner;
     public GameFlow flow;
+    public FeverMode fever;
     public Camera cam;
 
     [Header("Floating labels")]
     public float floatRisePx = 90f;
     public float floatDurationS = 0.8f;
 
+    [Header("Result stars (hit rate needed for 1, 2, 3 stars)")]
+    public float oneStar = 0.5f;
+    public float twoStars = 0.75f;
+    public float threeStars = 0.9f;
+
     [Header("Combo banner")]
     [Tooltip("Big combo counter shows from this combo up.")]
     public int comboBannerFrom = 3;
 
     VisualElement root, progressFill, comboBanner, floatLayer, result, menu, countdown, pause, resultButtons;
-    VisualElement board, boardRows;
+    VisualElement board, boardRows, resultStars;
     Label levelName, scoreL, comboL, multL, ratingL, infoTitle, infoDiff, hitRate, hitMiss;
     Label comboBig, comboRating, resultLevel, resultScore, resultCombo, resultRate, resultBest, resultHint;
     Label menuLevel, menuLevelSub, menuBest, countdownNum, resultRank, boardLevel, boardEmpty;
@@ -76,12 +82,15 @@ public class GameHud : MonoBehaviour
         boardRows = root.Q("board-rows");
         boardLevel = root.Q<Label>("board-level");
         boardEmpty = root.Q<Label>("board-empty");
+        resultStars = root.Q("result-stars");
 
         if (judge != null)
         {
             judge.Scored += OnScored;
             judge.Judged += OnJudged;
+            judge.Graded += OnGraded;
         }
+        if (fever != null) fever.Changed += OnFever;
         if (spawner != null)
         {
             spawner.LevelStarted += OnLevelStarted;
@@ -116,7 +125,9 @@ public class GameHud : MonoBehaviour
         {
             judge.Scored -= OnScored;
             judge.Judged -= OnJudged;
+            judge.Graded -= OnGraded;
         }
+        if (fever != null) fever.Changed -= OnFever;
         if (spawner != null)
         {
             spawner.LevelStarted -= OnLevelStarted;
@@ -209,6 +220,56 @@ public class GameHud : MonoBehaviour
         resultRank.text = flow == null ? ""
             : flow.LastRank > 0 ? $"Hạng #{flow.LastRank} trên bảng xếp hạng"
             : $"Chưa vào top {Leaderboard.MaxEntries}";
+        if (judge != null && judge.Perfects > 0) resultRank.text += $" · {judge.Perfects} PERFECT";
+        ShowStars(Stars(score.HitRate));
+    }
+
+    public int Stars(float hitRate) =>
+        hitRate >= threeStars ? 3 : hitRate >= twoStars ? 2 : hitRate >= oneStar ? 1 : 0;
+
+    // Three stars pop in one after another; earned ones are gold, the rest stay as dim outlines.
+    void ShowStars(int earned)
+    {
+        if (resultStars == null) return;
+        resultStars.Clear();
+        for (int i = 0; i < 3; i++)
+        {
+            bool on = i < earned;
+            var star = new VisualElement { pickingMode = PickingMode.Ignore };
+            star.AddToClassList("star");
+            star.generateVisualContent += ctx => DrawStar(ctx, on);
+            resultStars.Add(star);
+            star.schedule.Execute(() => star.AddToClassList("shown")).StartingIn(350 + 280 * i);
+        }
+    }
+
+    static readonly Color StarGold = new Color(1f, 0.84f, 0.25f);
+    static readonly Color StarGlow = new Color(1f, 0.3f, 0.85f);
+    static readonly Color StarDim = new Color(1f, 1f, 1f, 0.18f);
+
+    static void DrawStar(MeshGenerationContext ctx, bool on)
+    {
+        var r = ctx.visualElement.contentRect;
+        var c = r.center;
+        float outer = Mathf.Min(r.width, r.height) * 0.48f, inner = outer * 0.45f;
+        var p = ctx.painter2D;
+        p.BeginPath();
+        for (int k = 0; k < 10; k++)
+        {
+            float a = Mathf.PI / 2f + k * Mathf.PI / 5f;
+            float rad = k % 2 == 0 ? outer : inner;
+            var pt = new Vector2(c.x + Mathf.Cos(a) * rad, c.y - Mathf.Sin(a) * rad);
+            if (k == 0) p.MoveTo(pt); else p.LineTo(pt);
+        }
+        p.ClosePath();
+        if (on)
+        {
+            p.fillColor = StarGold;
+            p.Fill();
+        }
+        p.lineWidth = on ? 3f : 2f;
+        p.strokeColor = on ? StarGlow : StarDim;
+        p.Stroke();
     }
 
     // Top runs of this level; `current` (1-based rank) is highlighted, 0 = none.
@@ -265,6 +326,17 @@ public class GameHud : MonoBehaviour
 
     void OnScored(Vector3 worldPos, int points) => AddFloater($"+{points}", "float-points", worldPos);
 
+    void OnGraded(Vector3 worldPos, HitGrade grade)
+    {
+        string cls = grade == HitGrade.Perfect ? "grade-perfect" : grade == HitGrade.Great ? "grade-great" : "grade-good";
+        AddFloater(grade.ToString().ToUpperInvariant(), "float-grade " + cls, worldPos, -46f);
+    }
+
+    void OnFever(bool on)
+    {
+        root.EnableInClassList("fever", on);
+    }
+
     void OnJudged(StrikeResult r, string hand, string kind)
     {
         if (r == StrikeResult.Hit || r == StrikeResult.Ignored || spawner == null || judge == null) return;
@@ -279,15 +351,17 @@ public class GameHud : MonoBehaviour
         AddFloater(r == StrikeResult.Miss ? "MISS" : "SAI", "float-miss", pos);
     }
 
-    void AddFloater(string text, string cls, Vector3 worldPos)
+    // cls may hold several classes separated by spaces; dy shifts the label up (negative) or down in px.
+    void AddFloater(string text, string cls, Vector3 worldPos, float dy = 0f)
     {
         if (cam == null || root.panel == null) return;
         var label = new Label(text);
         label.AddToClassList("float-label");
-        label.AddToClassList(cls);
+        foreach (var c in cls.Split(' ')) label.AddToClassList(c);
         label.pickingMode = PickingMode.Ignore;
         floatLayer.Add(label);
         Vector2 p = RuntimePanelUtils.CameraTransformWorldToPanel(root.panel, worldPos, cam);
+        p.y += dy;
         floaters.Add(new Floater { label = label, t0 = Time.time, pos = p });
         Place(label, p, 0f);
     }

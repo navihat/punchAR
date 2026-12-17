@@ -1,6 +1,8 @@
 using System;
 using UnityEngine;
 
+public enum HitGrade { Perfect, Great, Good }
+
 public enum StrikeResult
 {
     Hit,         // right hand, right kind, target inside hit zone
@@ -32,6 +34,16 @@ public class StrikeJudge : MonoBehaviour
     public event Action<StrikeResult, string, string> Judged;
     // (world position of the broken target, points gained) for floating score text.
     public event Action<Vector3, int> Scored;
+    // (world position, grade) for every hit: timing grade from how close to the zone centre
+    // the target was when the player moved. Visual only, does not change the score.
+    public event Action<Vector3, HitGrade> Graded;
+
+    [Header("Timing grades (share of half the zone depth from its centre)")]
+    [Range(0f, 1f)] public float perfectWithin = 0.35f;
+    [Range(0f, 1f)] public float greatWithin = 0.7f;
+
+    public int Perfects { get; private set; }
+    public void ResetGrades() => Perfects = 0;
 
     public StrikeResult OnStrike(string hand, string kind)
     {
@@ -44,8 +56,9 @@ public class StrikeJudge : MonoBehaviour
             if (own.Kind == kind)
             {
                 Vector3 pos = own.transform.position;
+                var grade = Grade(own);
                 own.Break();
-                return RegisterHit(pos, hand, kind);
+                return RegisterHit(pos, hand, kind, grade);
             }
             result = StrikeResult.WrongKind;
         }
@@ -69,9 +82,10 @@ public class StrikeJudge : MonoBehaviour
         if (left != null && right != null && left.BlockPartner == right)
         {
             Vector3 center = (left.transform.position + right.transform.position) * 0.5f;
+            var grade = Grade(left);
             left.Break();
             right.Break();
-            return RegisterHit(center, StrikeKinds.Both, StrikeKinds.Block);
+            return RegisterHit(center, StrikeKinds.Both, StrikeKinds.Block, grade);
         }
 
         bool otherKindInZone = (left != null && left.Kind != StrikeKinds.Block) ||
@@ -85,13 +99,23 @@ public class StrikeJudge : MonoBehaviour
     public void ReportMiss(Target t) =>
         Apply(StrikeResult.Miss, t.Kind == StrikeKinds.Block ? StrikeKinds.Both : t.Hand, t.Kind);
 
-    StrikeResult RegisterHit(Vector3 position, string hand, string kind)
+    StrikeResult RegisterHit(Vector3 position, string hand, string kind, HitGrade grade)
     {
         int points = score != null ? score.Register(StrikeResult.Hit) : 0;
-        Debug.Log($"[StrikeJudge] Hit {hand} {kind} +{points}");
+        if (grade == HitGrade.Perfect) Perfects++;
+        Debug.Log($"[StrikeJudge] Hit {hand} {kind} +{points} {grade}");
         Scored?.Invoke(position, points);
+        Graded?.Invoke(position, grade);
         Judged?.Invoke(StrikeResult.Hit, hand, kind);
         return StrikeResult.Hit;
+    }
+
+    HitGrade Grade(Target t)
+    {
+        float center = (hitZoneNearZ + hitZoneFarZ) / 2f;
+        float half = Mathf.Max(0.01f, (hitZoneFarZ - hitZoneNearZ) / 2f);
+        float off = Mathf.Abs(ZAtStrike(t) - center) / half;
+        return off <= perfectWithin ? HitGrade.Perfect : off <= greatWithin ? HitGrade.Great : HitGrade.Good;
     }
 
     // Where the target was latencyCompMs ago, i.e. when the player actually moved.

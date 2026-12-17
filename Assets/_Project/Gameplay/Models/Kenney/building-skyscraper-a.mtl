@@ -1,0 +1,4 @@
+# building-skyscraper-a - Kenney, CC0
+newmtl colormap
+Kd 1 1 1
+map_Kd colormap.png
