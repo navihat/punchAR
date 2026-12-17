@@ -171,7 +171,8 @@ public static class SandboxThaoBuilder
         Box("Ground", arena, new Vector3(0f, -0.12f, len / 2f), new Vector3(40f, 0.1f, len + 30f), ground);
 
         const float pillarX = 2.3f, pillarH = 3.2f, step = 4f;
-        for (float z = 4f; z <= spawner.spawnZ; z += step)
+        // Start past the hit zones, so the nearest pillars do not crowd the player's view.
+        for (float z = 8f; z <= spawner.spawnZ; z += step)
         {
             foreach (var side in new[] { -1f, 1f })
             {
