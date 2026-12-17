@@ -72,6 +72,7 @@ public class GameFlow : MonoBehaviour
     {
         if (spawner != null) spawner.StopLevel();
         if (score != null) score.ResetAll();
+        if (judge != null) judge.ResetGrades();
         if (music != null) music.Stop();
         NewBest = false;
         LastRank = 0;

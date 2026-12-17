@@ -94,6 +94,7 @@
             <ui:VisualElement class="divider" />
             <ui:Label class="caption" text="SCORE" />
             <ui:Label name="result-score" class="value big" text="0" />
+            <ui:VisualElement name="result-stars" class="stars" picking-mode="Ignore" />
             <ui:Label name="result-best" class="best-badge" text="" />
             <ui:Label name="result-rank" class="rank-badge" text="" />
             <ui:VisualElement class="result-row">
@@ -106,6 +107,8 @@
             </ui:VisualElement>
             <ui:Label name="result-hint" class="hint" text="Nhấn R để chơi lại" />
         </ui:VisualElement>
+
+        <ui:Label name="fever-banner" class="fever-banner" text="FEVER!" picking-mode="Ignore" />
 
         <!-- Local leaderboard (menu and result screens) -->
         <ui:VisualElement name="board" class="glass board hidden" picking-mode="Ignore">

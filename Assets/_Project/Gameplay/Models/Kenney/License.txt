@@ -1,0 +1,10 @@
+3D models in this folder: Kenney (www.kenney.nl)
+  Space Kit: turret_double, craft_speederA, craft_racer, craft_cargoA, satelliteDish_large
+  City Kit (Commercial): building-skyscraper-a..e, colormap.png
+
+License: Creative Commons Zero, CC0
+http://creativecommons.org/publicdomain/zero/1.0/
+You can use this content for personal, educational, and commercial purposes.
+
+Converted from the original .glb to .obj (recentred, bottom at y = 0) so Unity imports
+them without extra packages. Source used: https://github.com/shorepine/kenney (CC0 mirror).

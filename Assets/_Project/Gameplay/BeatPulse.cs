@@ -14,6 +14,15 @@ public class BeatPulse : MonoBehaviour
     public float decay = 5f;              // how fast a flash fades within one beat
     [Tooltip("Pulse travel time per metre toward the player (ms). 0 = all strips flash together.")]
     public float travelMsPerMetre = 12f;
+    [Tooltip("HDR multiplier: values above 1 make the strips glow through the bloom.")]
+    public float glowIntensity = 2.2f;
+
+    [Header("FEVER")]
+    public FeverMode fever;
+    [Tooltip("During FEVER strips alternate between these colours.")]
+    public Color feverColorA = new Color(1f, 0.25f, 0.85f);
+    public Color feverColorB = new Color(1f, 0.85f, 0.2f);
+    public float feverIntensityBoost = 1.6f;
 
     Color[] baseColors;
     float[] delays;
@@ -55,7 +64,9 @@ public class BeatPulse : MonoBehaviour
             {
                 b = Mathf.Lerp(minBrightness, 0.75f, 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 1.2f + i * 0.35f));
             }
-            var c = baseColors[i] * b;
+            float f = fever != null ? fever.Level : 0f;
+            var tint = Color.Lerp(baseColors[i], i % 2 == 0 ? feverColorA : feverColorB, f);
+            var c = tint * (b * glowIntensity * Mathf.Lerp(1f, feverIntensityBoost, f));
             c.a = 1f;
             mpb.SetColor(BaseColorId, c);
             strips[i].SetPropertyBlock(mpb);
