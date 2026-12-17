@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -8,7 +9,8 @@ public enum FlowState { Menu, Countdown, Playing, Paused, Result }
 // The player in front of the webcam needs no keyboard: an OPEN_PALM strike (either hand)
 // starts the level from the menu and replays it from the result screen.
 // Keyboard: Enter/Space = start/replay, Esc = pause/resume, M = back to menu (paused/result).
-// Best score per level is kept in PlayerPrefs.
+// Every finished run goes into the local Leaderboard (top 10 per level, JSON file).
+// The old PlayerPrefs best score (Sprint 4) is still read and written, so it is not lost.
 public class GameFlow : MonoBehaviour
 {
     public TargetSpawner spawner;
@@ -27,13 +29,18 @@ public class GameFlow : MonoBehaviour
     public FlowState State { get; private set; } = FlowState.Menu;
     public float CountdownLeftMs { get; private set; }
     public bool NewBest { get; private set; }
-    public int BestScore => PlayerPrefs.GetInt(BestKey, 0);
+    public int LastRank { get; private set; }   // rank of the last finished run, 0 = off the board
+    public int BestScore => Mathf.Max(PlayerPrefs.GetInt(BestKey, 0), Board.Best(LevelKey));
+    public IReadOnlyList<Leaderboard.Entry> TopRuns => Board.Top(LevelKey);
+    public Leaderboard Board => board ??= new Leaderboard();
 
     public event Action<FlowState> StateChanged;
 
     float stateEnteredAt;
+    Leaderboard board;
 
-    string BestKey => "punchAR.best." + (spawner != null && spawner.Level != null ? spawner.Level.name : "practice");
+    public string LevelKey => spawner != null && spawner.Level != null ? spawner.Level.name : "practice";
+    string BestKey => "punchAR.best." + LevelKey;
 
     void Awake()
     {
@@ -67,6 +74,7 @@ public class GameFlow : MonoBehaviour
         if (score != null) score.ResetAll();
         if (music != null) music.Stop();
         NewBest = false;
+        LastRank = 0;
         CountdownLeftMs = countdownMs;
         SetPaused(false);
         Enter(FlowState.Countdown);
@@ -151,11 +159,23 @@ public class GameFlow : MonoBehaviour
 
     void OnLevelFinished()
     {
-        if (score != null && score.Score > BestScore)
+        if (score != null)
         {
-            PlayerPrefs.SetInt(BestKey, score.Score);
-            PlayerPrefs.Save();
-            NewBest = true;
+            int previousBest = BestScore;
+            LastRank = Board.Add(LevelKey, new Leaderboard.Entry
+            {
+                score = score.Score,
+                bestCombo = score.BestCombo,
+                hits = score.Hits,
+                misses = score.Misses,
+                hitRate = score.HitRate,
+            });
+            if (score.Score > previousBest)
+            {
+                PlayerPrefs.SetInt(BestKey, score.Score);
+                PlayerPrefs.Save();
+                NewBest = true;
+            }
         }
         if (music != null) music.FadeOut();
         Enter(FlowState.Result);

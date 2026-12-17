@@ -95,6 +95,7 @@
             <ui:Label class="caption" text="SCORE" />
             <ui:Label name="result-score" class="value big" text="0" />
             <ui:Label name="result-best" class="best-badge" text="" />
+            <ui:Label name="result-rank" class="rank-badge" text="" />
             <ui:VisualElement class="result-row">
                 <ui:VisualElement class="stat"><ui:Label class="caption" text="BEST COMBO" /><ui:Label name="result-combo" class="value" text="0" /></ui:VisualElement>
                 <ui:VisualElement class="stat"><ui:Label class="caption" text="HIT RATE" /><ui:Label name="result-rate" class="value" text="0%" /></ui:VisualElement>
@@ -104,6 +105,15 @@
                 <ui:Button name="btn-result-menu" class="btn grow" text="Về menu" />
             </ui:VisualElement>
             <ui:Label name="result-hint" class="hint" text="Nhấn R để chơi lại" />
+        </ui:VisualElement>
+
+        <!-- Local leaderboard (menu and result screens) -->
+        <ui:VisualElement name="board" class="glass board hidden" picking-mode="Ignore">
+            <ui:Label class="caption" text="BẢNG XẾP HẠNG" />
+            <ui:Label name="board-level" class="info-sub" text="" />
+            <ui:VisualElement class="divider" />
+            <ui:VisualElement name="board-rows" />
+            <ui:Label name="board-empty" class="hint" text="Chưa có lượt chơi nào. Chơi một màn để lên bảng!" />
         </ui:VisualElement>
     </ui:VisualElement>
 </ui:UXML>

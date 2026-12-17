@@ -394,3 +394,73 @@
     letter-spacing: 4px;
     text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 }
+
+/* ---------- local leaderboard ---------- */
+.in-result #info-panel {
+    display: none;
+}
+
+.rank-badge {
+    color: rgb(72, 82, 108);
+    font-size: 18px;
+    letter-spacing: 3px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    margin: 2px 0 0 0;
+}
+
+.board {
+    position: absolute;
+    top: 9%;
+    right: 3%;
+    width: 25%;
+    padding: 18px 20px;
+    background-color: rgba(255, 255, 255, 0.72);
+}
+
+.board-row {
+    flex-direction: row;
+    align-items: center;
+    padding: 5px 8px;
+    margin: 1px 0;
+    border-radius: 10px;
+}
+
+.board-row.current {
+    background-color: rgba(255, 136, 30, 0.85);
+}
+
+.board-row.current Label {
+    color: rgb(255, 255, 255);
+}
+
+.board-rank {
+    width: 34px;
+    color: rgb(255, 136, 30);
+    font-size: 20px;
+    -unity-font-style: bold;
+    margin: 0;
+}
+
+.board-score {
+    width: 96px;
+    color: rgb(32, 40, 62);
+    font-size: 20px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-right;
+    margin: 0 12px 0 0;
+}
+
+.board-detail {
+    flex-grow: 1;
+    color: rgb(72, 82, 108);
+    font-size: 14px;
+    margin: 0;
+}
+
+.board-date {
+    color: rgb(120, 128, 150);
+    font-size: 13px;
+    -unity-text-align: middle-right;
+    margin: 0;
+}
