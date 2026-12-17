@@ -25,9 +25,10 @@ public class GameHud : MonoBehaviour
     public int comboBannerFrom = 3;
 
     VisualElement root, progressFill, comboBanner, floatLayer, result, menu, countdown, pause, resultButtons;
+    VisualElement board, boardRows;
     Label levelName, scoreL, comboL, multL, ratingL, infoTitle, infoDiff, hitRate, hitMiss;
     Label comboBig, comboRating, resultLevel, resultScore, resultCombo, resultRate, resultBest, resultHint;
-    Label menuLevel, menuLevelSub, menuBest, countdownNum;
+    Label menuLevel, menuLevelSub, menuBest, countdownNum, resultRank, boardLevel, boardEmpty;
 
     int shownCombo = -1;
     int shownCount = -1;
@@ -70,6 +71,11 @@ public class GameHud : MonoBehaviour
         menuLevelSub = root.Q<Label>("menu-level-sub");
         menuBest = root.Q<Label>("menu-best");
         countdownNum = root.Q<Label>("countdown-num");
+        resultRank = root.Q<Label>("result-rank");
+        board = root.Q("board");
+        boardRows = root.Q("board-rows");
+        boardLevel = root.Q<Label>("board-level");
+        boardEmpty = root.Q<Label>("board-empty");
 
         if (judge != null)
         {
@@ -144,6 +150,8 @@ public class GameHud : MonoBehaviour
         bool go = s == FlowState.Playing && prevState == FlowState.Countdown;
         prevState = s;
         root.EnableInClassList("in-menu", s == FlowState.Menu);
+        root.EnableInClassList("in-result", s == FlowState.Result);
+        board.EnableInClassList("hidden", flow == null || (s != FlowState.Menu && s != FlowState.Result));
         menu.EnableInClassList("hidden", s != FlowState.Menu);
         countdown.EnableInClassList("hidden", s != FlowState.Countdown && !go);
         countdown.Q<Label>(className: "countdown-hint").EnableInClassList("hidden", go);
@@ -162,6 +170,7 @@ public class GameHud : MonoBehaviour
         {
             case FlowState.Menu:
                 FillMenu();
+                FillBoard(0);
                 ClearFloaters();
                 break;
             case FlowState.Countdown:
@@ -173,6 +182,7 @@ public class GameHud : MonoBehaviour
                 break;
             case FlowState.Result:
                 FillResult();
+                FillBoard(flow.LastRank);
                 comboBanner.AddToClassList("faded");
                 break;
         }
@@ -196,6 +206,40 @@ public class GameHud : MonoBehaviour
         resultRate.text = Pct(score.HitRate);
         if (flow == null) resultBest.text = "";
         else resultBest.text = flow.NewBest ? "KỶ LỤC MỚI!" : $"Kỷ lục: {flow.BestScore:N0}";
+        resultRank.text = flow == null ? ""
+            : flow.LastRank > 0 ? $"Hạng #{flow.LastRank} trên bảng xếp hạng"
+            : $"Chưa vào top {Leaderboard.MaxEntries}";
+    }
+
+    // Top runs of this level; `current` (1-based rank) is highlighted, 0 = none.
+    void FillBoard(int current)
+    {
+        if (flow == null) return;
+        boardLevel.text = flow.LevelKey;
+        boardRows.Clear();
+        var top = flow.TopRuns;
+        boardEmpty.EnableInClassList("hidden", top.Count > 0);
+        for (int i = 0; i < top.Count; i++)
+        {
+            var e = top[i];
+            var row = new VisualElement();
+            row.AddToClassList("board-row");
+            if (i + 1 == current) row.AddToClassList("current");
+            row.Add(BoardLabel($"#{i + 1}", "board-rank"));
+            row.Add(BoardLabel(e.score.ToString("N0"), "board-score"));
+            row.Add(BoardLabel($"combo {e.bestCombo} · {Pct(e.hitRate)}", "board-detail"));
+            var when = e.LocalTime;
+            row.Add(BoardLabel(when == System.DateTime.MinValue ? "" : when.ToString("dd/MM HH:mm"), "board-date"));
+            boardRows.Add(row);
+        }
+    }
+
+    static Label BoardLabel(string text, string cls)
+    {
+        var l = new Label(text);
+        l.AddToClassList(cls);
+        l.pickingMode = PickingMode.Ignore;
+        return l;
     }
 
     void OnLevelStarted()

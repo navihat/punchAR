@@ -43,6 +43,10 @@ public static class SandboxThaoBuilder
         var matZoneLeft = Mat("HitZoneLeft", new Color(0.2f, 0.6f, 1f, 0.35f), transparent: true);
         var matZoneRight = Mat("HitZoneRight", new Color(1f, 0.3f, 0.3f, 0.35f), transparent: true);
         var matTarget = Mat("Target", Color.white);
+        var matGround = Mat("Ground", new Color(0.62f, 0.64f, 0.7f));
+        var matPillar = Mat("Pillar", new Color(0.86f, 0.87f, 0.9f));
+        var matBackdrop = Mat("Backdrop", new Color(0.72f, 0.74f, 0.8f));
+        var matGlow = Mat("Glow", Color.white, unlit: true);   // tinted per object, pulses on the beat
 
         // ---- Gameplay components first, layout reads their numbers ----
         var gameplay = new GameObject("Gameplay");
@@ -113,7 +117,10 @@ public static class SandboxThaoBuilder
         Box("EdgeRight", env, new Vector3(1.2f, 0.005f, len / 2f), new Vector3(0.03f, 0.01f, len), matLine);
 
         // Launcher at the far end, one barrel per lane
-        Box("Launcher", env, new Vector3(0f, spawner.laneY, spawner.spawnZ + 0.9f), new Vector3(1.8f, 1.2f, 1f), matLauncher);
+        var launcherBody = Box("Launcher", env, new Vector3(0f, spawner.laneY, spawner.spawnZ + 0.9f), new Vector3(1.8f, 1.2f, 1f), matLauncher);
+        var launcherAnim = env.gameObject.AddComponent<LauncherAnimator>();
+        launcherAnim.spawner = spawner;
+        launcherAnim.body = launcherBody.transform;
         foreach (var side in new[] { -1f, 1f })
         {
             // Cylinder is 2 units tall along Y; rotated 90° on X it points down the track.
@@ -123,7 +130,21 @@ public static class SandboxThaoBuilder
             barrel.transform.SetPositionAndRotation(new Vector3(side * spawner.laneX, spawner.laneY, spawner.spawnZ + 0.2f), Quaternion.Euler(90f, 0f, 0f));
             barrel.transform.localScale = new Vector3(0.4f, 0.3f, 0.4f);
             barrel.GetComponent<Renderer>().sharedMaterial = matLine;
+
+            // Muzzle flash, hidden until a launch
+            var flash = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            flash.name = side < 0 ? "MuzzleFlash_Left" : "MuzzleFlash_Right";
+            flash.transform.SetParent(env, false);
+            flash.transform.position = new Vector3(side * spawner.laneX, spawner.laneY, spawner.spawnZ - 0.15f);
+            flash.transform.localScale = Vector3.one * 0.01f;
+            var flashR = flash.GetComponent<Renderer>();
+            flashR.sharedMaterial = matGlow;
+            flashR.shadowCastingMode = ShadowCastingMode.Off;
+            if (side < 0) { launcherAnim.barrelLeft = barrel.transform; launcherAnim.flashLeft = flashR; }
+            else { launcherAnim.barrelRight = barrel.transform; launcherAnim.flashRight = flashR; }
         }
+
+        BuildArena(env, spawner, len, matGround, matPillar, matBackdrop, matGlow);
 
         // Hit zones: a translucent box per lane between hitZoneNearZ and hitZoneFarZ
         float zoneDepth = judge.hitZoneFarZ - judge.hitZoneNearZ;
@@ -134,6 +155,70 @@ public static class SandboxThaoBuilder
         Box("HitZone_Right", zones, new Vector3(spawner.laneX, spawner.laneY, zoneZ), new Vector3(0.8f, 0.8f, zoneDepth), matZoneRight);
 
         foreach (var c in env.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
+    }
+
+    // Surroundings: ground, pillars with lane-coloured neon strips, arches over the track and a
+    // skyline far behind the launcher. The neon strips pulse on the music beat (BeatPulse).
+    static void BuildArena(Transform env, TargetSpawner spawner, float len,
+                           Material ground, Material pillar, Material backdrop, Material glow)
+    {
+        var arena = new GameObject("Arena").transform;
+        arena.SetParent(env, false);
+        var strips = new System.Collections.Generic.List<Renderer>();
+        var colors = new System.Collections.Generic.List<Color>();
+        Color left = new Color(0.25f, 0.6f, 1f), right = new Color(1f, 0.35f, 0.35f), top = new Color(1f, 0.6f, 0.2f);
+
+        Box("Ground", arena, new Vector3(0f, -0.12f, len / 2f), new Vector3(40f, 0.1f, len + 30f), ground);
+
+        const float pillarX = 2.3f, pillarH = 3.2f, step = 4f;
+        // Start past the hit zones, so the nearest pillars do not crowd the player's view.
+        for (float z = 8f; z <= spawner.spawnZ; z += step)
+        {
+            foreach (var side in new[] { -1f, 1f })
+            {
+                var c = side < 0 ? left : right;
+                Box(side < 0 ? "Pillar_L" : "Pillar_R", arena, new Vector3(side * pillarX, pillarH / 2f, z), new Vector3(0.3f, pillarH, 0.3f), pillar);
+                // Neon strip on the face toward the track
+                strips.Add(Glow(Box("Neon", arena, new Vector3(side * (pillarX - 0.16f), pillarH / 2f, z), new Vector3(0.04f, pillarH - 0.4f, 0.1f), glow)));
+                colors.Add(c);
+                // Floor light where the pillar meets the track edge
+                strips.Add(Glow(Box("FloorLight", arena, new Vector3(side * 1.35f, 0.01f, z), new Vector3(0.25f, 0.02f, 0.6f), glow)));
+                colors.Add(c);
+            }
+            // Arch over the track every second pillar pair
+            if (Mathf.RoundToInt(z / step) % 2 == 0)
+            {
+                Box("Arch", arena, new Vector3(0f, pillarH + 0.15f, z), new Vector3(pillarX * 2f + 0.3f, 0.3f, 0.3f), pillar);
+                strips.Add(Glow(Box("ArchNeon", arena, new Vector3(0f, pillarH - 0.02f, z), new Vector3(pillarX * 2f - 0.3f, 0.04f, 0.1f), glow)));
+                colors.Add(top);
+            }
+        }
+
+        // Skyline behind the launcher (fixed seed, so every rebuild looks the same)
+        var rng = new System.Random(7);
+        for (int i = 0; i < 18; i++)
+        {
+            float x = -26f + i * 3f + (float)rng.NextDouble() * 1.5f;
+            if (Mathf.Abs(x) < 2.6f) continue;   // keep the launcher view clear
+            float h = 4f + (float)rng.NextDouble() * 12f;
+            float z = spawner.spawnZ + 8f + (float)rng.NextDouble() * 14f;
+            float w = 2f + (float)rng.NextDouble() * 2.5f;
+            Box("Tower", arena, new Vector3(x, h / 2f - 0.1f, z), new Vector3(w, h, w), backdrop);
+            strips.Add(Glow(Box("TowerNeon", arena, new Vector3(x, h - 0.4f, z - w / 2f - 0.01f), new Vector3(w * 0.8f, 0.12f, 0.02f), glow)));
+            colors.Add(x < 0 ? left : right);
+        }
+
+        var pulse = arena.gameObject.AddComponent<BeatPulse>();
+        pulse.spawner = spawner;
+        pulse.strips = strips.ToArray();
+        pulse.colors = colors.ToArray();
+    }
+
+    static Renderer Glow(GameObject go)
+    {
+        var r = go.GetComponent<Renderer>();
+        r.shadowCastingMode = ShadowCastingMode.Off;
+        return r;
     }
 
     static GameObject Box(string name, Transform parent, Vector3 pos, Vector3 scale, Material mat)
@@ -148,7 +233,7 @@ public static class SandboxThaoBuilder
     }
 
     // Creates or updates a URP Lit material asset in MatFolder.
-    static Material Mat(string name, Color color, bool transparent = false)
+    static Material Mat(string name, Color color, bool transparent = false, bool unlit = false)
     {
         if (!AssetDatabase.IsValidFolder(MatFolder))
             AssetDatabase.CreateFolder("Assets/_Project/Gameplay", "Materials");
@@ -157,7 +242,7 @@ public static class SandboxThaoBuilder
         var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
         if (mat == null)
         {
-            mat = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+            mat = new Material(Shader.Find(unlit ? "Universal Render Pipeline/Unlit" : "Universal Render Pipeline/Lit"));
             AssetDatabase.CreateAsset(mat, path);
         }
         mat.SetColor("_BaseColor", color);

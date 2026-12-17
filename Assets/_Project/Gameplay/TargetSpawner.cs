@@ -45,6 +45,7 @@ public class TargetSpawner : MonoBehaviour
 
     public event Action LevelStarted;
     public event Action LevelFinished;
+    public event Action<Target> Spawned;   // every launched target (both halves of a BLOCK pair)
 
     readonly List<(float spawnMs, LevelNote note)> queue = new List<(float, LevelNote)>();
     int nextNote;
@@ -171,6 +172,7 @@ public class TargetSpawner : MonoBehaviour
 
         if (!go.TryGetComponent(out Target t)) t = go.AddComponent<Target>();
         t.Init(hand, kind, speed, judge != null ? judge.MissZFor(speed) : 0f, judge);
+        Spawned?.Invoke(t);
         return t;
     }
 
