@@ -6,6 +6,7 @@ import argparse
 import time
 
 from punchar.capture import Camera
+from punchar.capture.recorder import Recorder
 from punchar.config import load_config
 from punchar.decision import DecisionLogic
 from punchar.metrics import StageTimer
@@ -22,6 +23,7 @@ def main():
     parser.add_argument("--config", default=CONFIG_PATH)
     parser.add_argument("--camera", type=int, default=None, help="Camera index override (e.g. 0, 1, 2)")
     parser.add_argument("--debug-hud", action="store_true", help="Send live strike recovery to the Unity debug HUD")
+    parser.add_argument("--record", metavar="PATH", help="Save processed frames to PATH.avi (+ .ts.txt) for tools/benchmark.py")
     args = parser.parse_args()
     cfg = load_config(args.config)
     if args.camera is not None:
@@ -34,6 +36,7 @@ def main():
     sender = UdpSender(**cfg["transport"])
     debug_sender = UdpSender(port=STRIKE_DEBUG_PORT) if args.debug_hud else None
     timer = StageTimer()
+    recorder = None
     vcfg = dict(cfg.get("video", {}))
     video = FrameSender(timer=timer, **vcfg) if vcfg.pop("enabled", False) else None
 
@@ -46,6 +49,11 @@ def main():
             if frame is None:
                 time.sleep(0.001)
                 continue
+            if args.record:
+                if recorder is None:  # size known from the first real frame
+                    h, w = frame.image.shape[:2]
+                    recorder = Recorder(args.record, cfg["capture"]["fps"], (w, h))
+                recorder.submit(frame.image, frame.timestamp_ms)
             with timer.stage("recognize"):
                 result = recognizer.predict(frame.image, frame.frame_id, frame.timestamp_ms)
             with timer.stage("decision"):
@@ -74,6 +82,8 @@ def main():
             debug_sender.close()
         if video:
             video.close()
+        if recorder:
+            recorder.close()
         print(timer.summary())
 
 
