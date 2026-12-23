@@ -221,8 +221,21 @@ public static class SandboxThaoBuilder
         float zoneZ = (judge.hitZoneFarZ + judge.hitZoneNearZ) / 2f;
         var zones = new GameObject("HitZones").transform;
         zones.SetParent(env, false);
-        Box("HitZone_Left", zones, new Vector3(-spawner.laneX, spawner.laneY, zoneZ), new Vector3(0.8f, 0.8f, zoneDepth), matZoneLeft);
-        Box("HitZone_Right", zones, new Vector3(spawner.laneX, spawner.laneY, zoneZ), new Vector3(0.8f, 0.8f, zoneDepth), matZoneRight);
+        var zoneLeft = Box("HitZone_Left", zones, new Vector3(-spawner.laneX, spawner.laneY, zoneZ), new Vector3(0.8f, 0.8f, zoneDepth), matZoneLeft);
+        var zoneRight = Box("HitZone_Right", zones, new Vector3(spawner.laneX, spawner.laneY, zoneZ), new Vector3(0.8f, 0.8f, zoneDepth), matZoneRight);
+
+        // Timing cue: Duy's HitZoneDisplay colours the boxes as a target approaches,
+        // HitZoneGlow adds the neon frame and the aim ring that closes at the zone centre.
+        var display = new SerializedObject(zones.gameObject.AddComponent<PunchAR.Targets.HitZoneDisplay>());
+        display.FindProperty("spawner").objectReferenceValue = spawner;
+        display.FindProperty("leftMarker").objectReferenceValue = zoneLeft.GetComponent<MeshRenderer>();
+        display.FindProperty("rightMarker").objectReferenceValue = zoneRight.GetComponent<MeshRenderer>();
+        display.ApplyModifiedPropertiesWithoutUndo();
+        var zoneGlow = zones.gameObject.AddComponent<HitZoneGlow>();
+        zoneGlow.spawner = spawner;
+        zoneGlow.lineMaterial = matGlow;
+        zoneGlow.leftColor = NeonBlue;
+        zoneGlow.rightColor = NeonRed;
 
         foreach (var c in env.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
     }
