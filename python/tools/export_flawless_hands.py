@@ -42,6 +42,10 @@ except ImportError:
         sys.exit(1)
 
 
+# Giữ 40% chiều dài ống găng gốc (95 mm → 38 mm).
+CUFF_LENGTH_RATIO = 0.40
+
+
 def export_flawless_hands():
     script_dir = os.path.dirname(os.path.abspath(__file__))
     repo_root = os.path.abspath(os.path.join(script_dir, "..", ".."))
@@ -241,6 +245,13 @@ def export_flawless_hands():
             for grp, w in valid_groups:
                 mesh.vertex_groups[grp].add([v.index], w / total_w, 'REPLACE')
 
+    # Chỉ thu phần sau pivot cổ tay. Tay trái sẽ được phản chiếu từ cùng lưới này.
+    original_cuff = -min(v.co.x for v in mesh.data.vertices)
+    for v in mesh.data.vertices:
+        if v.co.x < 0:
+            v.co.x *= CUFF_LENGTH_RATIO
+    mesh.data.update()
+
     # Chuẩn hóa pháp tuyến hướng ra ngoài cho RightHand trước khi xuất (mesh gốc bị lộn mặt vào trong)
     bpy.ops.object.select_all(action='DESELECT')
     mesh.select_set(True)
@@ -369,6 +380,8 @@ def export_flawless_hands():
 
         verts = mesh_v.data.vertices
         xs = [v.co.x for v in verts]
+        cuff = -min(xs) if side == 'RIGHT' else max(xs)
+        assert math.isclose(cuff, original_cuff * CUFF_LENGTH_RATIO, abs_tol=1e-5), f"Sai chiều dài ống găng {side}: {cuff} m"
         ys = [v.co.y for v in verts]
         zs = [v.co.z for v in verts]
         bbox_size = (max(xs)-min(xs), max(ys)-min(ys), max(zs)-min(zs))
