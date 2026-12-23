@@ -179,6 +179,8 @@ namespace PunchAR.Hand3D
         }
     }
 
+    // Chiếu sau khi ScreenFx đã cập nhật camera trong LateUpdate.
+    [DefaultExecutionOrder(100)]
     public class Hand3DVisualizer : MonoBehaviour
     {
         [Header("1. Nguồn cấp dữ liệu (Kéo UdpHandProvider vào đây)")]
@@ -186,10 +188,8 @@ namespace PunchAR.Hand3D
         private IHandInputProvider _provider;
 
         [Header("2. Ánh xạ Không gian 3D & Giới hạn Khung nhìn (Movement Bounds)")]
-        [Tooltip("Bật để chiếu thẳng theo khung hình Main Camera; Tắt để dùng PlayWidth / PlayHeight cố định")]
-        [SerializeField] private bool useCameraViewportMapping = false;
-        [Tooltip("Khoảng lề an toàn ở rìa khung hình camera (tránh bàn tay bay ra mép màn hình)")]
-        [SerializeField] private Vector2 viewportMargin = new Vector2(0.08f, 0.08f);
+        [Tooltip("Mặc định bám toàn khung webcam. Bật để giới hạn tay trong vùng Play Width / Play Height cũ.")]
+        [SerializeField] private bool useFixedPlayArea = false;
         [Tooltip("Khoảng cách Z tối thiểu tới Camera để tránh đâm xuyên mặt kính")]
         [SerializeField] private float minCameraDepth = 0.5f;
         [SerializeField] private float playWidth = 4.0f;
@@ -270,7 +270,8 @@ namespace PunchAR.Hand3D
             public float fistFactor;
 
             // Trạng thái vận tốc liên tục C1 cho lò xo giảm chấn tới hạn SmoothDamp ở 148 FPS
-            public Vector3 worldPosVel;
+            public Vector3 smoothedPalm;
+            public Vector3 palmSmoothVelocity;
             public Vector4 wristRotDeriv;
             public readonly Vector4[] boneRotDeriv = new Vector4[17];
             public readonly float[] contactWeights = new float[4];
@@ -284,7 +285,7 @@ namespace PunchAR.Hand3D
                 scaleVelDeriv = 0f;
                 continuousZOffset = 0f;
                 contZVel = 0f;
-                worldPosVel = Vector3.zero;
+                palmSmoothVelocity = Vector3.zero;
                 wristRotDeriv = Vector4.zero;
                 for (int i = 0; i < 21; i++) landmarkVelDeriv[i] = Vector3.zero;
                 for (int i = 0; i < 17; i++) boneRotDeriv[i] = Vector4.zero;
@@ -441,7 +442,7 @@ namespace PunchAR.Hand3D
             }
         }
 
-        private void Update()
+        private void LateUpdate()
         {
             if (enableManualCurlTest)
             {
@@ -552,21 +553,23 @@ namespace PunchAR.Hand3D
                     : SmoothDampQuaternion(rig.root.rotation, rig.rootInitRot, ref tracker.wristRotDeriv, rotSmoothTime, dt);
             }
 
-            // 2. Di chuyển bàn tay 3D mượt tuyệt đối bằng Vector3.SmoothDamp (không bao giờ giật lùi giữa 2 gói tin)
-            float totalZOffset = zOffset + tracker.continuousZOffset;
-            Vector3 palmAnchor = MapNormalizedToWorld(predictedPalmPos.x, predictedPalmPos.y, totalZOffset);
-            Vector3 targetPos = alignPalmCenterToTarget
-                ? palmAnchor - rig.root.TransformVector(rig.localMiddleMcpOffset)
-                : palmAnchor;
+            // 2. Làm mượt điểm 9 trước khi chiếu để thay đổi độ sâu và xoay cổ tay không kéo lệch X/Y.
+            Vector3 targetPalm = new Vector3(predictedPalmPos.x, predictedPalmPos.y, zOffset + tracker.continuousZOffset);
             if (snapImmediate)
             {
-                rig.root.position = targetPos;
-                tracker.worldPosVel = Vector3.zero;
+                tracker.smoothedPalm = targetPalm;
+                tracker.palmSmoothVelocity = Vector3.zero;
             }
             else
             {
-                rig.root.position = Vector3.SmoothDamp(rig.root.position, targetPos, ref tracker.worldPosVel, posSmoothTime, Mathf.Infinity, dt);
+                tracker.smoothedPalm = Vector3.SmoothDamp(tracker.smoothedPalm, targetPalm,
+                    ref tracker.palmSmoothVelocity, posSmoothTime, Mathf.Infinity, dt);
             }
+            Vector3 palm = tracker.smoothedPalm;
+            Vector3 palmAnchor = MapNormalizedToWorld(palm.x, palm.y, palm.z);
+            rig.root.position = alignPalmCenterToTarget
+                ? palmAnchor - rig.root.TransformVector(rig.localMiddleMcpOffset)
+                : palmAnchor;
 
             // 3. Gập/xoè 15 đốt ngón + hòa trộn mượt IK tiếp xúc 4 ngón + SmoothDampQuaternion trên từng khớp
             if (hasBasis)
@@ -1037,16 +1040,15 @@ namespace PunchAR.Hand3D
 
         public Vector3 MapNormalizedToWorld(float xUdp, float yUdp, float zOffset = 0f)
         {
-            if (useCameraViewportMapping && Camera.main != null)
-            {
-                float clampedX = Mathf.Clamp(xUdp, viewportMargin.x, 1f - viewportMargin.x);
-                float clampedY = Mathf.Clamp(yUdp, viewportMargin.y, 1f - viewportMargin.y);
-                float depth = Mathf.Max(minCameraDepth, hitPlaneZ + zOffset);
-                return Camera.main.ViewportToWorldPoint(new Vector3(clampedX, clampedY, depth));
-            }
-
             float clampedNormX = Mathf.Clamp01(xUdp);
             float clampedNormY = Mathf.Clamp01(yUdp);
+            Camera cam = useFixedPlayArea ? null : Camera.main;
+            if (cam != null)
+            {
+                float depth = Mathf.Max(minCameraDepth, hitPlaneZ + zOffset);
+                return cam.ViewportToWorldPoint(new Vector3(clampedNormX, clampedNormY, depth));
+            }
+
             float worldX = (clampedNormX - 0.5f) * playWidth;
             float worldY = (clampedNormY - 0.5f) * playHeight + centerY;
             return new Vector3(worldX, worldY, hitPlaneZ + zOffset);

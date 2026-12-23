@@ -52,7 +52,7 @@ public static class MainSceneBuilder
             if (vis != null)
             {
                 var so = new SerializedObject(vis);
-                so.FindProperty("useCameraViewportMapping").boolValue = false;
+                so.FindProperty("useFixedPlayArea").boolValue = false;
                 so.FindProperty("playWidth").floatValue = 1.8f;
                 so.FindProperty("playHeight").floatValue = 1.2f;
                 so.FindProperty("centerY").floatValue = 1.3f;
