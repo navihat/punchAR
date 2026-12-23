@@ -10,11 +10,13 @@ public enum FlowState { Menu, Countdown, Playing, Paused, Result }
 // starts the level from the menu and replays it from the result screen.
 // A PUNCH_STRAIGHT in the menu selects the previous (left hand) or next (right hand) level; on the
 // result screen the right hand goes on to the next level once it is unlocked.
-// Keyboard: Enter/Space = start/replay, 1..9 = select level, N = next level, Esc = pause/resume,
+// Keyboard: Enter/Space = start/replay, 1..9 = select level, T = practice level, N = next level, Esc = pause/resume,
 // M = back to menu (paused/result).
 // Levels unlock in order: a level opens when the best score of the one before it reaches its
 // unlockScore (level JSON). Derived from the saved best scores, so nothing extra is stored.
-// Every finished run goes into the local Leaderboard (top 10 per level, JSON file).
+// Every finished run goes into the local Leaderboard (top 10 per level, JSON file), except the
+// practice level and runs played by AutoPlayer.
+// When the webcam signal is lost during a level the game pauses; an OPEN_PALM strike resumes it.
 // The old PlayerPrefs best score (Sprint 4) is still read and written, so it is not lost.
 public class GameFlow : MonoBehaviour
 {
@@ -22,6 +24,10 @@ public class GameFlow : MonoBehaviour
     public ScoreKeeper score;
     public StrikeJudge judge;
     public MusicPlayer music;
+    [Tooltip("Optional. Pauses the level when the webcam signal is lost.")]
+    public PlayerSignal signal;
+    [Tooltip("Optional. Runs it took part in are not saved.")]
+    public AutoPlayer autoPlayer;
     [Tooltip("Level JSON files in order. Empty = only the spawner's own level.")]
     public TextAsset[] levelFiles = new TextAsset[0];
 
@@ -34,11 +40,16 @@ public class GameFlow : MonoBehaviour
     public string selectGesture = StrikeKinds.PunchStraight;
     [Tooltip("Ignore start gestures for this long after entering a screen, so the last strike of a level does not restart it.")]
     public int gestureLockMs = 1500;
+    [Tooltip("Pause the level after this long without a message from Python (ms). 0 = never.")]
+    public int signalLostMs = 2000;
 
     public FlowState State { get; private set; } = FlowState.Menu;
     public float CountdownLeftMs { get; private set; }
     public bool NewBest { get; private set; }
     public int LastRank { get; private set; }   // rank of the last finished run, 0 = off the board
+    public bool AutoPlayed { get; private set; }     // AutoPlayer was on during this run
+    public bool PausedBySignal { get; private set; } // paused because the webcam signal was lost
+    public bool IsPractice => spawner != null && spawner.Level != null && spawner.Level.practice;
     public bool JustUnlockedNext { get; private set; }   // the last finished run opened the next level
     public int BestScore => BestOf(LevelKey);
     public IReadOnlyList<Leaderboard.Entry> TopRuns => Board.Top(LevelKey);
@@ -85,6 +96,8 @@ public class GameFlow : MonoBehaviour
     {
         // GameFlow decides when the level starts.
         if (spawner != null) spawner.spawnOnStart = false;
+        // Keep running while another window (e.g. the Python console) has the focus.
+        Application.runInBackground = true;
     }
 
     void OnEnable()
@@ -103,6 +116,7 @@ public class GameFlow : MonoBehaviour
 
     void Start()
     {
+        Selected = Mathf.Max(0, Array.FindIndex(ToArray(Levels), l => !l.practice));
         if (spawner != null && Levels.Count > 0) spawner.SetLevel(Levels[Selected]);
         if (startInMenu) Enter(FlowState.Menu);
         else StartCountdown();
@@ -142,6 +156,7 @@ public class GameFlow : MonoBehaviour
         if (judge != null) judge.ResetGrades();
         if (music != null) music.Stop();
         NewBest = false;
+        AutoPlayed = false;
         JustUnlockedNext = false;
         LastRank = 0;
         CountdownLeftMs = countdownMs;
@@ -154,6 +169,15 @@ public class GameFlow : MonoBehaviour
         if (State != FlowState.Playing) return;
         SetPaused(true);
         Enter(FlowState.Paused);
+    }
+
+    // The player walked off, or Python / the webcam stopped: do not let the level run on.
+    void PauseWhenSignalLost()
+    {
+        if (signal == null || signalLostMs <= 0 || !signal.Seen || signal.SilentSeconds * 1000f < signalLostMs) return;
+        signal.Forget();   // resuming with the keyboard must not pause again at once
+        PausedBySignal = true;
+        Pause();
     }
 
     public void Resume()
@@ -193,7 +217,26 @@ public class GameFlow : MonoBehaviour
                 Enter(FlowState.Playing);
             }
         }
+        else if (State == FlowState.Playing)
+        {
+            if (autoPlayer != null && autoPlayer.active) AutoPlayed = true;
+            PauseWhenSignalLost();
+        }
         ReadKeyboard();
+    }
+
+    // Keys 1..9 = numbered levels, T = practice level.
+    void ReadLevelKeys(Keyboard kb)
+    {
+        int number = 0;
+        for (int i = 0; i < Levels.Count && number < 9; i++)
+        {
+            bool pressed = Levels[i].practice
+                ? kb.tKey.wasPressedThisFrame
+                : kb[Key.Digit1 + number].wasPressedThisFrame || kb[Key.Numpad1 + number].wasPressedThisFrame;
+            if (!Levels[i].practice) number++;
+            if (pressed) Select(i);
+        }
     }
 
     void ReadKeyboard()
@@ -208,9 +251,7 @@ public class GameFlow : MonoBehaviour
                 if (confirm) StartCountdown();
                 else if (State == FlowState.Result && kb.mKey.wasPressedThisFrame) BackToMenu();
                 else if (State == FlowState.Result && kb.nKey.wasPressedThisFrame) PlayNext();
-                else if (State == FlowState.Menu)
-                    for (int i = 0; i < Mathf.Min(Levels.Count, 9); i++)
-                        if (kb[Key.Digit1 + i].wasPressedThisFrame || kb[Key.Numpad1 + i].wasPressedThisFrame) Select(i);
+                else if (State == FlowState.Menu) ReadLevelKeys(kb);
                 break;
             case FlowState.Playing:
                 if (kb.escapeKey.wasPressedThisFrame) Pause();
@@ -224,9 +265,14 @@ public class GameFlow : MonoBehaviour
 
     void OnJudged(StrikeResult r, string hand, string kind)
     {
-        if (State != FlowState.Menu && State != FlowState.Result) return;
+        bool signalPause = State == FlowState.Paused && PausedBySignal;
+        if (State != FlowState.Menu && State != FlowState.Result && !signalPause) return;
         if ((Time.unscaledTime - stateEnteredAt) * 1000f < gestureLockMs) return;
-        if (kind == startGesture) StartCountdown();
+        if (signalPause)
+        {
+            if (kind == startGesture) Resume();
+        }
+        else if (kind == startGesture) StartCountdown();
         else if (kind == selectGesture)
         {
             bool next = hand == StrikeKinds.Right;
@@ -237,7 +283,7 @@ public class GameFlow : MonoBehaviour
 
     void OnLevelFinished()
     {
-        if (score != null)
+        if (score != null && !AutoPlayed && !IsPractice)
         {
             int previousBest = BestScore;
             bool nextWasOpen = NextUnlocked;
@@ -265,7 +311,11 @@ public class GameFlow : MonoBehaviour
     {
         Time.timeScale = paused ? 0f : 1f;
         AudioListener.pause = paused;
+        if (judge != null) judge.Paused = paused;
+        if (!paused) PausedBySignal = false;
     }
+
+    static LevelData[] ToArray(IReadOnlyList<LevelData> list) => new List<LevelData>(list).ToArray();
 
     void Enter(FlowState s)
     {

@@ -7,6 +7,8 @@ using UnityEngine;
 public class FeverMode : MonoBehaviour
 {
     public ScoreKeeper score;
+    [Tooltip("Fever ends with the level. Empty = combo only.")]
+    public TargetSpawner spawner;
     [Min(1)] public int startCombo = 15;
     [Tooltip("Blend speed of Level, 1/s.")]
     public float blendSpeed = 3f;
@@ -19,7 +21,7 @@ public class FeverMode : MonoBehaviour
 
     void Update()
     {
-        bool on = score != null && score.Combo >= startCombo;
+        bool on = score != null && score.Combo >= startCombo && (spawner == null || spawner.Running);
         if (on != Active)
         {
             Active = on;

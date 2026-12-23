@@ -14,6 +14,10 @@ public class GameManager : MonoBehaviour
     public StrikeJudge judge;
     public bool keyboardStrikes = true;
 
+    // Capture time (Unix ms) of the UDP strike being judged right now; 0 for keyboard and auto-play.
+    // Lets HitRateExporter measure camera -> game latency for each strike.
+    public long CurrentStrikeT { get; private set; }
+
     const int LeftBlock = 1;
     const int RightBlock = 2;
     long blockTimestamp;
@@ -33,6 +37,13 @@ public class GameManager : MonoBehaviour
     }
 
     void HandleStrike(StrikeMessage s)
+    {
+        CurrentStrikeT = s.t;
+        try { JudgeStrike(s); }
+        finally { CurrentStrikeT = 0; }
+    }
+
+    void JudgeStrike(StrikeMessage s)
     {
         if (s.kind != StrikeKinds.Block)
         {

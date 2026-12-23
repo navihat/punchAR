@@ -14,6 +14,15 @@ public class LevelNote
     public float speed;      // m/s, 0 = level's defaultSpeed
 }
 
+// Text shown to the player from t for durationMs (practice level). Rich text is allowed.
+[Serializable]
+public class LevelHint
+{
+    public int t;            // ms, level clock
+    public int durationMs;
+    public string text;
+}
+
 // Level file (JSON, Assets/_Project/Gameplay/Levels/). Edit the file to change order and speed.
 [Serializable]
 public class LevelData
@@ -23,7 +32,17 @@ public class LevelData
     public int unlockScore = 0;       // best score needed on the previous level (0 = always open)
     public float defaultSpeed = 5f;
     public int endPaddingMs = 1500;   // time after the last note before the level ends
+    public bool practice = false;     // tutorial: no leaderboard, no best score
+    public LevelHint[] hints = new LevelHint[0];
     public LevelNote[] notes = new LevelNote[0];
+
+    // Hint to show at this level time, "" = none.
+    public string HintAt(float clockMs)
+    {
+        foreach (var h in hints)
+            if (clockMs >= h.t && clockMs < h.t + h.durationMs) return h.text;
+        return "";
+    }
 
     [NonSerialized] public string id = "";   // file name, e.g. "level01"
 
@@ -38,6 +57,7 @@ public class LevelData
     {
         var level = JsonUtility.FromJson<LevelData>(json);
         if (level.notes == null) level.notes = new LevelNote[0];
+        if (level.hints == null) level.hints = new LevelHint[0];
         foreach (var n in level.notes)
         {
             if (string.IsNullOrEmpty(n.kind)) n.kind = StrikeKinds.PunchStraight;

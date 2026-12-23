@@ -85,6 +85,13 @@ public class WebcamBackground : MonoBehaviour
         ApplyLayout();
     }
 
+    // Switch layout while playing (Gameplay/BackgroundMode.cs: neon arena <-> AR background).
+    public void Show(Layout newLayout, float newBrightness)
+    {
+        layout = newLayout;
+        brightness = Mathf.Clamp01(newBrightness);
+    }
+
     // Re-applied every frame so Inspector changes (layout, size) take effect while playing.
     void ApplyLayout()
     {

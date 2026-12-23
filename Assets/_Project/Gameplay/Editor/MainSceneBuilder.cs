@@ -21,7 +21,12 @@ public static class MainSceneBuilder
             !EditorUtility.DisplayDialog("Main", $"{ScenePath} already exists. Rebuild it from scratch?", "Rebuild", "Cancel"))
             return;
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        BuildScene();
+    }
 
+    // Without the prompts; replaces the open scene.
+    public static void BuildScene()
+    {
         var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
 
         // ---- Thảo: gameplay, HUD, audio, environment, camera ----
@@ -61,6 +66,18 @@ public static class MainSceneBuilder
                 so.FindProperty("hideHandsWhenLost").boolValue = true;
                 so.ApplyModifiedProperties();
                 vis.AutoMapBlenderBones();
+            }
+
+            // The debug drawings cover the game and the menu: start hidden.
+            // F1 = panel, F2 = skeleton on the webcam window, F3 = skeleton on the 3D hands.
+            var overlay = rig.GetComponent<Hand3DDebugOverlay>();
+            if (overlay != null)
+            {
+                var so = new SerializedObject(overlay);
+                so.FindProperty("showHud").boolValue = false;
+                so.FindProperty("showWebcamSkeleton2D").boolValue = false;
+                so.FindProperty("showVirtualHandSkeleton").boolValue = false;
+                so.ApplyModifiedProperties();
             }
         }
 

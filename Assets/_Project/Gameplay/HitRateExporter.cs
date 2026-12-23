@@ -12,8 +12,13 @@ using UnityEngine;
 //   summary.csv       one row per run, appended
 // Plain ASCII, '.' decimals, rates 0..1; a rate is empty when the run had no such note.
 //   t_unix_ms   wall clock (Unix epoch ms) when Unity judged it, same clock as "t" in the UDP
-//               messages, so rows can be matched with the Python logs. For a hit, t_unix_ms minus
-//               the message's t is capture -> judgement.
+//               messages, so rows can be matched with the Python logs.
+//   latency_ms  camera -> game: judged time minus the strike message's t, the capture time of the
+//               frame that confirmed the gesture. Empty for keyboard, auto-play and misses. Display
+//               delay and the time the gesture itself takes are not included.
+//   offset_ms   hits only: when the player moved, against the zone centre (> 0 = late), after the
+//               StrikeJudge.latencyCompMs correction. A summary median far from 0 means that
+//               setting does not fit this machine.
 //   result      Hit | WrongKind | WrongHand | Ignored | Miss (see StrikeResult). For Hit and Miss,
 //               hand / kind are the note's; otherwise they are what the player did.
 //   Ignored     a strike while no target was in reach (early, late or a false trigger).
@@ -21,19 +26,19 @@ using UnityEngine;
 //               keyboard = no UDP strike in the run
 //               auto     = AutoPlayer was on: test data, leave it out of the statistics
 // The two targets of a BLOCK count as one note and belong to neither hand.
-// Runs abandoned before the end are not written.
+// level00 is the practice level. Runs abandoned before the end are not written.
 public class HitRateExporter : MonoBehaviour
 {
     public TargetSpawner spawner;
     public StrikeJudge judge;
     public ScoreKeeper score;
-    public UdpReceiver receiver;
+    public GameManager gameManager;
     public AutoPlayer autoPlayer;
 
     public static string Folder => Path.Combine(Application.persistentDataPath, "results");
     public string LastRunPath { get; private set; }
 
-    struct Row { public long unixMs; public float levelMs; public StrikeResult result; public string hand, kind, grade; }
+    struct Row { public long unixMs; public float levelMs; public StrikeResult result; public string hand, kind, grade; public float? latencyMs, offsetMs; }
 
     readonly List<Row> rows = new List<Row>();
     // Summary rows not on disk yet: kept when summary.csv is locked (open in Excel), retried after the next run.
@@ -42,12 +47,13 @@ public class HitRateExporter : MonoBehaviour
     bool recording, sawAuto, sawUdp;
     HitGrade lastGrade;
 
-    const string RunHeader = "t_unix_ms,level_ms,result,hand,kind,grade";
+    const string RunHeader = "t_unix_ms,level_ms,result,hand,kind,grade,latency_ms,offset_ms";
     const string SummaryHeader =
         "run_id,start_unix_ms,end_unix_ms,source,level,score,best_combo," +
         "notes,hits,misses,hit_rate,wrong_strikes,ignored_strikes,perfect,great,good," +
         "punch_hits,punch_notes,punch_rate,block_hits,block_notes,block_rate,palm_hits,palm_notes,palm_rate," +
-        "left_hits,left_notes,left_rate,right_hits,right_notes,right_rate";
+        "left_hits,left_notes,left_rate,right_hits,right_notes,right_rate," +
+        "latency_p50_ms,latency_p95_ms,latency_p99_ms,offset_p50_ms";
 
     static long NowMs => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
@@ -63,7 +69,6 @@ public class HitRateExporter : MonoBehaviour
             judge.Graded += OnGraded;
             judge.Judged += OnJudged;
         }
-        if (receiver != null) receiver.OnStrikeReceived += OnUdpStrike;
     }
 
     void OnDisable()
@@ -78,7 +83,6 @@ public class HitRateExporter : MonoBehaviour
             judge.Graded -= OnGraded;
             judge.Judged -= OnJudged;
         }
-        if (receiver != null) receiver.OnStrikeReceived -= OnUdpStrike;
     }
 
     void OnLevelStarted()
@@ -89,23 +93,26 @@ public class HitRateExporter : MonoBehaviour
         recording = spawner.Level != null;   // endless practice never finishes
     }
 
-    void OnUdpStrike(StrikeMessage s) => sawUdp = true;
-
     // StrikeJudge raises Graded just before Judged for the same hit.
     void OnGraded(Vector3 pos, HitGrade grade) => lastGrade = grade;
 
     void OnJudged(StrikeResult result, string hand, string kind)
     {
-        if (!recording || !spawner.Running) return;
+        if (!recording || !spawner.Running || judge.Paused) return;
+        long capturedAt = result != StrikeResult.Miss && gameManager != null ? gameManager.CurrentStrikeT : 0;
+        if (capturedAt > 0) sawUdp = true;
         if (autoPlayer != null && autoPlayer.active) sawAuto = true;
+        long now = NowMs;
         rows.Add(new Row
         {
-            unixMs = NowMs,
+            unixMs = now,
             levelMs = spawner.ClockMs,
             result = result,
             hand = hand,
             kind = kind,
             grade = result == StrikeResult.Hit ? lastGrade.ToString() : "",
+            latencyMs = capturedAt > 0 ? now - capturedAt : (float?)null,
+            offsetMs = result == StrikeResult.Hit ? judge.LastOffsetMs : (float?)null,
         });
     }
 
@@ -140,7 +147,7 @@ public class HitRateExporter : MonoBehaviour
     {
         var sb = new StringBuilder(RunHeader).Append('\n');
         foreach (var r in rows)
-            sb.Append(Csv(r.unixMs, Mathf.RoundToInt(r.levelMs), r.result, r.hand, r.kind, r.grade)).Append('\n');
+            sb.Append(Csv(r.unixMs, Mathf.RoundToInt(r.levelMs), r.result, r.hand, r.kind, r.grade, Ms(r.latencyMs), Ms(r.offsetMs))).Append('\n');
         return sb.ToString();
     }
 
@@ -159,8 +166,23 @@ public class HitRateExporter : MonoBehaviour
                    Count(r => r.result == StrikeResult.Ignored),
                    Count(r => r.grade == "Perfect"), Count(r => r.grade == "Great"), Count(r => r.grade == "Good"),
                    punch.hits, punch.notes, punch.rate, block.hits, block.notes, block.rate, palm.hits, palm.notes, palm.rate,
-                   left.hits, left.notes, left.rate, right.hits, right.notes, right.rate);
+                   left.hits, left.notes, left.rate, right.hits, right.notes, right.rate,
+                   Ms(Latency(0.5f)), Ms(Latency(0.95f)), Ms(Latency(0.99f)), Ms(Percentile(r => r.offsetMs, 0.5f)));
     }
+
+    // Camera -> game latency of the current / last run (nearest-rank percentile), null = no UDP strike.
+    public float? Latency(float p) => Percentile(r => r.latencyMs, p);
+
+    float? Percentile(Func<Row, float?> value, float p)
+    {
+        var v = new List<float>();
+        foreach (var r in rows) { var x = value(r); if (x.HasValue) v.Add(x.Value); }
+        if (v.Count == 0) return null;
+        v.Sort();
+        return v[Mathf.Clamp(Mathf.CeilToInt(p * v.Count) - 1, 0, v.Count - 1)];
+    }
+
+    static string Ms(float? v) => v.HasValue ? v.Value.ToString("0", CultureInfo.InvariantCulture) : "";
 
     int Count(Predicate<Row> match) => rows.FindAll(match).Count;
 

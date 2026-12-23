@@ -3,7 +3,8 @@ using UnityEngine.InputSystem;
 
 // Dev tool: plays the level by itself (press P to toggle). Strikes each target with the right
 // hand and kind once it is deep enough into the hit zone, missing on purpose with missChance.
-// Goes through GameManager like any other strike source. Use it to test HUD, scoring
+// Goes through GameManager like any other strike source. Runs it took part in are not saved to the
+// leaderboard (GameFlow) and are marked "auto" in the exported CSV. Use it to test HUD, scoring
 // and level files without a webcam.
 public class AutoPlayer : MonoBehaviour
 {
@@ -24,7 +25,7 @@ public class AutoPlayer : MonoBehaviour
             active = !active;
             Debug.Log($"[AutoPlayer] {(active ? "on" : "off")}");
         }
-        if (!active || gameManager == null || judge == null) return;
+        if (!active || gameManager == null || judge == null || judge.Paused) return;
 
         float strikeZ = Mathf.Lerp(judge.hitZoneFarZ, judge.hitZoneNearZ, strikeDepth);
         foreach (var t in Target.Active.ToArray())

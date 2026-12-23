@@ -1,0 +1,27 @@
+{
+  "name": "Tập thử",
+  "difficulty": "Hướng dẫn",
+  "practice": true,
+  "defaultSpeed": 3.0,
+  "endPaddingMs": 3000,
+  "hints": [
+    {"t": 0, "durationMs": 7800, "text": "Vòng ngắm thu nhỏ và <b>khớp vào khung</b> là lúc ra tay.\nHình bay bên nào, dùng tay bên đó."},
+    {"t": 7800, "durationMs": 7000, "text": "Hình <color=#FF9A33><b>CAM</b></color>: <b>ĐẤM THẲNG</b> về phía camera"},
+    {"t": 15000, "durationMs": 10200, "text": "Hình <color=#4DE36A><b>XANH LÁ</b></color>: <b>XOÈ TAY</b> đẩy về phía camera"},
+    {"t": 25400, "durationMs": 9400, "text": "Hai hình <color=#5AA0FF><b>XANH DƯƠNG</b></color>: giơ <b>HAI NẮM TAY</b> trước mặt, giữ yên"},
+    {"t": 34800, "durationMs": 2200, "text": "Xong! Giờ vào Level 1 nhé."}
+  ],
+  "notes": [
+    {"t": 8000, "hand": "Left", "kind": "PUNCH_STRAIGHT", "speed": 3.0},
+    {"t": 10000, "hand": "Right", "kind": "PUNCH_STRAIGHT", "speed": 3.0},
+    {"t": 12000, "hand": "Left", "kind": "PUNCH_STRAIGHT", "speed": 3.0},
+    {"t": 14000, "hand": "Right", "kind": "PUNCH_STRAIGHT", "speed": 3.0},
+    {"t": 18500, "hand": "Left", "kind": "OPEN_PALM", "speed": 3.0},
+    {"t": 20500, "hand": "Right", "kind": "OPEN_PALM", "speed": 3.0},
+    {"t": 22500, "hand": "Left", "kind": "OPEN_PALM", "speed": 3.0},
+    {"t": 24500, "hand": "Right", "kind": "OPEN_PALM", "speed": 3.0},
+    {"t": 29000, "hand": "Both", "kind": "BLOCK", "speed": 3.0},
+    {"t": 31500, "hand": "Both", "kind": "BLOCK", "speed": 3.0},
+    {"t": 34000, "hand": "Both", "kind": "BLOCK", "speed": 3.0}
+  ]
+}

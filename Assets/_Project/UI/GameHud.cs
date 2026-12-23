@@ -16,6 +16,10 @@ public class GameHud : MonoBehaviour
     public GameFlow flow;
     public FeverMode fever;
     public Camera cam;
+    [Header("Optional")]
+    public PlayerSignal signal;
+    public BackgroundMode background;
+    public HitRateExporter exporter;
 
     [Header("Floating labels")]
     public float floatRisePx = 90f;
@@ -36,7 +40,9 @@ public class GameHud : MonoBehaviour
     Label comboBig, comboRating, resultLevel, resultScore, resultCombo, resultRate, resultBest, resultHint;
     Label countdownNum, resultRank, resultUnlock, boardLevel, boardEmpty;
     VisualElement levelCards;
-    Button btnNext, btnReplay;
+    Button btnNext, btnReplay, btnNeon, btnAr;
+    VisualElement settings, handLeft, handRight;
+    Label hintBanner, signalText, bgNote, pauseTitle, pauseNote, pauseHint, resultLatency;
 
     int shownCombo = -1;
     int shownCount = -1;
@@ -79,6 +85,12 @@ public class GameHud : MonoBehaviour
         resultUnlock = root.Q<Label>("result-unlock");
         btnNext = root.Q<Button>("btn-next");
         btnReplay = root.Q<Button>("btn-replay");
+        hintBanner = root.Q<Label>("hint-banner");
+        pauseTitle = root.Q<Label>("pause-title");
+        pauseNote = root.Q<Label>("pause-note");
+        pauseHint = root.Q<Label>("pause-hint");
+        resultLatency = root.Q<Label>("result-latency");
+        SetUpSettings();
         countdownNum = root.Q<Label>("countdown-num");
         resultRank = root.Q<Label>("result-rank");
         board = root.Q("board");
@@ -152,6 +164,52 @@ public class GameHud : MonoBehaviour
         if (flow != null) ApplyState(flow.State);
     }
 
+    // ---------- webcam status and settings ----------
+
+    void SetUpSettings()
+    {
+        settings = root.Q("settings");
+        signalText = root.Q<Label>("signal-text");
+        handLeft = root.Q("hand-left");
+        handRight = root.Q("hand-right");
+        bgNote = root.Q<Label>("bg-note");
+        btnNeon = root.Q<Button>("btn-bg-neon");
+        btnAr = root.Q<Button>("btn-bg-ar");
+        if (background != null)
+        {
+            btnNeon.clicked += () => background.Set(false);
+            btnAr.clicked += () => background.Set(true);
+        }
+        Volume("vol-music", GameSettings.MusicVolume, v => GameSettings.MusicVolume = v);
+        Volume("vol-sfx", GameSettings.SfxVolume, v => GameSettings.SfxVolume = v);
+    }
+
+    void Volume(string name, float now, System.Action<float> set)
+    {
+        var slider = root.Q<Slider>(name);
+        slider.SetValueWithoutNotify(now * 100f);
+        slider.RegisterValueChangedCallback(e => set(e.newValue / 100f));
+    }
+
+    void UpdateSettings()
+    {
+        bool on = signal != null && signal.Connected;
+        signalText.EnableInClassList("ok", on);
+        signalText.EnableInClassList("lost", !on);
+        signalText.text = on ? "Đã kết nối" : "Chưa có tín hiệu.\nChạy: python -m punchar.main";
+        handLeft.EnableInClassList("on", on && signal.SeesHand(StrikeKinds.Left));
+        handRight.EnableInClassList("on", on && signal.SeesHand(StrikeKinds.Right));
+
+        bool ar = background != null && background.Ar;
+        btnNeon.EnableInClassList("active", !ar);
+        btnAr.EnableInClassList("active", ar);
+        bgNote.text = background != null && background.WaitingForWebcam ? "Đang chờ hình webcam..." : "Phím B để đổi";
+
+        if (flow.State != FlowState.Paused || !flow.PausedBySignal) return;
+        pauseNote.text = on ? "Đã có tín hiệu trở lại." : "Không nhận được tín hiệu từ webcam.\nKiểm tra webcam và cửa sổ Python.";
+        pauseHint.text = on ? "Xoè tay hoặc Esc để tiếp tục · M về menu" : "Esc tiếp tục bằng bàn phím · M về menu";
+    }
+
     void Paint(string name, Color c)
     {
         var e = root.Q(name);
@@ -172,6 +230,8 @@ public class GameHud : MonoBehaviour
         prevState = s;
         root.EnableInClassList("in-menu", s == FlowState.Menu);
         root.EnableInClassList("in-result", s == FlowState.Result);
+        root.EnableInClassList("in-pause", s == FlowState.Paused);
+        settings.EnableInClassList("hidden", s != FlowState.Menu && s != FlowState.Paused);
         board.EnableInClassList("hidden", flow == null || (s != FlowState.Menu && s != FlowState.Result));
         menu.EnableInClassList("hidden", s != FlowState.Menu);
         countdown.EnableInClassList("hidden", s != FlowState.Countdown && !go);
@@ -201,6 +261,11 @@ public class GameHud : MonoBehaviour
                 comboBanner.AddToClassList("faded");
                 if (spawner != null) progressFill.style.width = Length.Percent(0f);
                 break;
+            case FlowState.Paused:
+                pauseTitle.text = flow.PausedBySignal ? "MẤT TÍN HIỆU" : "TẠM DỪNG";
+                pauseNote.EnableInClassList("hidden", !flow.PausedBySignal);
+                pauseHint.text = "Esc tiếp tục · M về menu";
+                break;
             case FlowState.Result:
                 FillResult();
                 FillBoard(flow.LastRank);
@@ -228,7 +293,7 @@ public class GameHud : MonoBehaviour
         card.EnableInClassList("locked", !open);
         card.Add(CardLabel(level.name, "info-title"));
         card.Add(CardLabel($"{level.difficulty} · {level.notes.Length} hình · {level.DurationMs / 1000} giây", "info-sub"));
-        card.Add(CardLabel(!open ? $"ĐANG KHOÁ\n{UnlockNeed(i)}"
+        card.Add(CardLabel(level.practice ? "Chơi lần đầu? Thử ở đây" : !open ? $"ĐANG KHOÁ\n{UnlockNeed(i)}"
                            : best > 0 ? $"Kỷ lục: {best:N0}" : "Chưa chơi", "level-status"));
         card.RegisterCallback<ClickEvent>(_ => flow.Select(i));
         return card;
@@ -277,12 +342,25 @@ public class GameHud : MonoBehaviour
         resultRate.text = Pct(score.HitRate);
         if (flow == null) resultBest.text = "";
         else resultBest.text = flow.NewBest ? "KỶ LỤC MỚI!" : $"Kỷ lục: {flow.BestScore:N0}";
-        resultRank.text = flow == null ? ""
+        if (flow != null && (flow.IsPractice || flow.AutoPlayed))
+            resultBest.text = flow.IsPractice ? "Màn tập, không tính điểm" : "Máy tự chơi, không lưu điểm";
+        resultRank.text = flow == null || flow.IsPractice || flow.AutoPlayed ? ""
             : flow.LastRank > 0 ? $"Hạng #{flow.LastRank} trên bảng xếp hạng"
             : $"Chưa vào top {Leaderboard.MaxEntries}";
-        if (judge != null && judge.Perfects > 0) resultRank.text += $" · {judge.Perfects} PERFECT";
+        if (judge != null && judge.Perfects > 0)
+            resultRank.text += (resultRank.text == "" ? "" : " · ") + $"{judge.Perfects} PERFECT";
+        FillLatency();
         ShowStars(Stars(score.HitRate));
         if (flow != null) FillNextLevel();
+    }
+
+    // Only for runs played through Python: the real-time figure of this project.
+    void FillLatency()
+    {
+        float? p50 = exporter != null ? exporter.Latency(0.5f) : null;
+        resultLatency.EnableInClassList("hidden", !p50.HasValue);
+        if (p50.HasValue)
+            resultLatency.text = $"Độ trễ camera → game: p50 {p50.Value:0} ms · p95 {exporter.Latency(0.95f).Value:0} ms";
     }
 
     void FillNextLevel()
@@ -357,6 +435,8 @@ public class GameHud : MonoBehaviour
         boardRows.Clear();
         var top = flow.TopRuns;
         boardEmpty.EnableInClassList("hidden", top.Count > 0);
+        boardEmpty.text = flow.IsPractice ? "Màn tập không xếp hạng."
+                                          : "Chưa có lượt chơi nào. Chơi một màn để lên bảng!";
         for (int i = 0; i < top.Count; i++)
         {
             var e = top[i];
@@ -462,6 +542,8 @@ public class GameHud : MonoBehaviour
         if (score != null) UpdateStats();
         if (spawner != null && spawner.Running) progressFill.style.width = Length.Percent(spawner.Progress * 100f);
         if (flow != null && flow.State == FlowState.Countdown) UpdateCountdown();
+        if (flow != null && (flow.State == FlowState.Menu || flow.State == FlowState.Paused)) UpdateSettings();
+        UpdateHint();
 
         for (int i = floaters.Count - 1; i >= 0; i--)
         {
@@ -488,6 +570,14 @@ public class GameHud : MonoBehaviour
         {
             flow.StartCountdown();
         }
+    }
+
+    void UpdateHint()
+    {
+        string hint = spawner != null && spawner.Running && spawner.Level != null
+            ? spawner.Level.HintAt(Mathf.Max(0f, spawner.ClockMs)) : "";
+        hintBanner.EnableInClassList("hidden", hint == "" || (flow != null && flow.State != FlowState.Playing));
+        if (hint != "" && hintBanner.text != hint) hintBanner.text = hint;
     }
 
     void UpdateCountdown()
