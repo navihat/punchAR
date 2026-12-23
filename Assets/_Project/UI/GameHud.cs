@@ -34,7 +34,9 @@ public class GameHud : MonoBehaviour
     VisualElement board, boardRows, resultStars;
     Label levelName, scoreL, comboL, multL, ratingL, infoTitle, infoDiff, hitRate, hitMiss;
     Label comboBig, comboRating, resultLevel, resultScore, resultCombo, resultRate, resultBest, resultHint;
-    Label menuLevel, menuLevelSub, menuBest, countdownNum, resultRank, boardLevel, boardEmpty;
+    Label countdownNum, resultRank, resultUnlock, boardLevel, boardEmpty;
+    VisualElement levelCards;
+    Button btnNext, btnReplay;
 
     int shownCombo = -1;
     int shownCount = -1;
@@ -73,9 +75,10 @@ public class GameHud : MonoBehaviour
         resultRate = root.Q<Label>("result-rate");
         resultBest = root.Q<Label>("result-best");
         resultHint = root.Q<Label>("result-hint");
-        menuLevel = root.Q<Label>("menu-level");
-        menuLevelSub = root.Q<Label>("menu-level-sub");
-        menuBest = root.Q<Label>("menu-best");
+        levelCards = root.Q("level-cards");
+        resultUnlock = root.Q<Label>("result-unlock");
+        btnNext = root.Q<Button>("btn-next");
+        btnReplay = root.Q<Button>("btn-replay");
         countdownNum = root.Q<Label>("countdown-num");
         resultRank = root.Q<Label>("result-rank");
         board = root.Q("board");
@@ -105,13 +108,15 @@ public class GameHud : MonoBehaviour
         if (flow != null)
         {
             flow.StateChanged += ApplyState;
+            flow.LevelSelected += OnLevelSelected;
+            flow.LevelLocked += OnLevelLocked;
             Click("btn-start", flow.StartCountdown);
             Click("btn-quit", flow.Quit);
             Click("btn-resume", flow.Resume);
             Click("btn-pause-menu", flow.BackToMenu);
             Click("btn-replay", flow.StartCountdown);
+            Click("btn-next", flow.PlayNext);
             Click("btn-result-menu", flow.BackToMenu);
-            resultHint.text = "Xoè tay hoặc Enter để chơi lại · M về menu";
         }
         else
         {
@@ -133,7 +138,12 @@ public class GameHud : MonoBehaviour
             spawner.LevelStarted -= OnLevelStarted;
             spawner.LevelFinished -= OnLevelFinished;
         }
-        if (flow != null) flow.StateChanged -= ApplyState;
+        if (flow != null)
+        {
+            flow.StateChanged -= ApplyState;
+            flow.LevelSelected -= OnLevelSelected;
+            flow.LevelLocked -= OnLevelLocked;
+        }
     }
 
     void Start()
@@ -201,12 +211,62 @@ public class GameHud : MonoBehaviour
 
     void FillMenu()
     {
-        var level = spawner != null ? spawner.Level : null;
-        menuLevel.text = level != null ? level.name : "Luyện tập";
-        menuLevelSub.text = level != null
-            ? $"{level.difficulty} · {level.notes.Length} hình · {level.DurationMs / 1000} giây"
-            : "Ngẫu nhiên, không giới hạn";
-        menuBest.text = flow != null && flow.BestScore > 0 ? flow.BestScore.ToString("N0") : "-";
+        levelCards.Clear();
+        for (int i = 0; i < flow.Levels.Count; i++) levelCards.Add(LevelCard(i));
+        root.Q("menu-select-hint").EnableInClassList("hidden", flow.Levels.Count < 2);
+        if (flow.Levels.Count == 0) levelCards.Add(CardLabel("Luyện tập", "info-title"));
+    }
+
+    VisualElement LevelCard(int i)
+    {
+        var level = flow.Levels[i];
+        bool open = flow.IsUnlocked(i);
+        int best = flow.BestOf(level.name);
+        var card = new VisualElement();
+        card.AddToClassList("level-card");
+        card.EnableInClassList("selected", i == flow.Selected);
+        card.EnableInClassList("locked", !open);
+        card.Add(CardLabel(level.name, "info-title"));
+        card.Add(CardLabel($"{level.difficulty} · {level.notes.Length} hình · {level.DurationMs / 1000} giây", "info-sub"));
+        card.Add(CardLabel(!open ? $"ĐANG KHOÁ\n{UnlockNeed(i)}"
+                           : best > 0 ? $"Kỷ lục: {best:N0}" : "Chưa chơi", "level-status"));
+        card.RegisterCallback<ClickEvent>(_ => flow.Select(i));
+        return card;
+    }
+
+    static Label CardLabel(string text, string cls)
+    {
+        var l = new Label(text) { pickingMode = PickingMode.Ignore };
+        l.AddToClassList(cls);
+        return l;
+    }
+
+    // What is still missing to open level i, e.g. "Cần 8,000 điểm ở Level 1 (cao nhất: 6,500)".
+    string UnlockNeed(int i)
+    {
+        var before = flow.Levels[i - 1];
+        int best = flow.BestOf(before.name);
+        return $"Cần {flow.Levels[i].unlockScore:N0} điểm ở {ShortName(before)}" + (best > 0 ? $" (cao nhất: {best:N0})" : "");
+    }
+
+    // "Level 1 - Khởi động" -> "Level 1"
+    static string ShortName(LevelData level) => level.name.Split(new[] { " - " }, System.StringSplitOptions.None)[0];
+
+    void OnLevelSelected()
+    {
+        OnLevelStarted();
+        if (flow.State != FlowState.Menu) return;
+        FillMenu();
+        FillBoard(0);
+    }
+
+    // Red flash on the locked card, so a punch that selects nothing still gets an answer.
+    void OnLevelLocked(int i)
+    {
+        if (i >= levelCards.childCount) return;
+        var card = levelCards[i];
+        card.AddToClassList("denied");
+        card.schedule.Execute(() => card.RemoveFromClassList("denied")).StartingIn(350);
     }
 
     void FillResult()
@@ -222,6 +282,23 @@ public class GameHud : MonoBehaviour
             : $"Chưa vào top {Leaderboard.MaxEntries}";
         if (judge != null && judge.Perfects > 0) resultRank.text += $" · {judge.Perfects} PERFECT";
         ShowStars(Stars(score.HitRate));
+        if (flow != null) FillNextLevel();
+    }
+
+    void FillNextLevel()
+    {
+        bool open = flow.NextUnlocked;
+        resultUnlock.EnableInClassList("hidden", !flow.HasNext || (open && !flow.JustUnlockedNext));
+        resultUnlock.EnableInClassList("unlocked", flow.JustUnlockedNext);
+        if (flow.HasNext)
+        {
+            string next = ShortName(flow.Levels[flow.Selected + 1]);
+            resultUnlock.text = flow.JustUnlockedNext ? $"ĐÃ MỞ KHOÁ {next.ToUpperInvariant()}!"
+                                                      : $"{next} đang khoá. {UnlockNeed(flow.Selected + 1)}";
+        }
+        btnNext.EnableInClassList("hidden", !open);
+        btnReplay.EnableInClassList("btn-primary", !open);
+        resultHint.text = "Xoè tay hoặc Enter: chơi lại" + (open ? "\nĐấm tay phải hoặc N: màn tiếp" : "") + " · M: về menu";
     }
 
     public int Stars(float hitRate) =>

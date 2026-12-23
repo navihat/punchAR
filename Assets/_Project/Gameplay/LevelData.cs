@@ -20,9 +20,19 @@ public class LevelData
 {
     public string name = "Level";
     public string difficulty = "";
+    public int unlockScore = 0;       // best score needed on the previous level (0 = always open)
     public float defaultSpeed = 5f;
     public int endPaddingMs = 1500;   // time after the last note before the level ends
     public LevelNote[] notes = new LevelNote[0];
+
+    [NonSerialized] public string id = "";   // file name, e.g. "level01"
+
+    public static LevelData FromAsset(TextAsset file)
+    {
+        var level = FromJson(file.text);
+        level.id = file.name;
+        return level;
+    }
 
     public static LevelData FromJson(string json)
     {

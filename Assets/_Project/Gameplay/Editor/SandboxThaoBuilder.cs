@@ -13,7 +13,12 @@ public static class SandboxThaoBuilder
 {
     const string ScenePath = "Assets/Scenes/Sandbox_Thao.unity";
     const string MatFolder = "Assets/_Project/Gameplay/Materials";
-    const string LevelPath = "Assets/_Project/Gameplay/Levels/level01.json";
+    // In unlock order (GameFlow); each file's unlockScore is the best score needed on the one before.
+    static readonly string[] LevelPaths =
+    {
+        "Assets/_Project/Gameplay/Levels/level01.json",
+        "Assets/_Project/Gameplay/Levels/level02.json",
+    };
     const string HudPanelPath = "Assets/_Project/UI/HudPanelSettings.asset";
     const string HudUxmlPath = "Assets/_Project/UI/GameHud.uxml";
     const string ModelFolder = "Assets/_Project/Gameplay/Models/Kenney";
@@ -82,7 +87,8 @@ public static class SandboxThaoBuilder
         var spawner = spawnerGo.AddComponent<TargetSpawner>();
         spawner.judge = judge;
         spawner.targetMaterial = matTarget;
-        spawner.levelFile = AssetDatabase.LoadAssetAtPath<TextAsset>(LevelPath);
+        var levels = System.Array.ConvertAll(LevelPaths, p => AssetDatabase.LoadAssetAtPath<TextAsset>(p));
+        spawner.levelFile = levels[0];
 
         var receiverGo = new GameObject("UdpReceiver");
         var receiver = receiverGo.AddComponent<UdpReceiver>();
@@ -140,7 +146,16 @@ public static class SandboxThaoBuilder
         flow.score = score;
         flow.judge = judge;
         flow.music = music;
+        flow.levelFiles = levels;
         spawner.spawnOnStart = false;   // GameFlow starts the level from the menu
+
+        // ---- Hit rate per finished run, as CSV for the report ----
+        var exporter = gameplay.AddComponent<HitRateExporter>();
+        exporter.spawner = spawner;
+        exporter.judge = judge;
+        exporter.score = score;
+        exporter.receiver = receiver;
+        exporter.autoPlayer = auto;
 
         // ---- HUD (UI Toolkit) and sounds ----
         var hudGo = new GameObject("HUD");

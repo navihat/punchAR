@@ -57,10 +57,9 @@
             <ui:Label class="menu-title" text="PUNCH AR" />
             <ui:Label class="info-sub" text="Đấm vỡ khối bằng tay thật trước webcam" />
             <ui:VisualElement class="divider" />
-            <ui:Label name="menu-level" class="info-title" text="" />
-            <ui:Label name="menu-level-sub" class="info-sub" text="" />
-            <ui:Label class="caption menu-best-caption" text="KỶ LỤC" />
-            <ui:Label name="menu-best" class="value" text="0" />
+            <!-- One card per level, added by GameHud -->
+            <ui:VisualElement name="level-cards" class="level-cards" />
+            <ui:Label name="menu-select-hint" class="hint tight" text="Chọn level: đấm tay trái / phải · phím 1 / 2" />
             <ui:VisualElement class="divider" />
             <ui:Label class="howto" text="Hình bay bên nào, dùng tay bên đó. Màu hình cho biết cử chỉ:" />
             <ui:VisualElement class="legend-inline">
@@ -97,11 +96,13 @@
             <ui:VisualElement name="result-stars" class="stars" picking-mode="Ignore" />
             <ui:Label name="result-best" class="best-badge" text="" />
             <ui:Label name="result-rank" class="rank-badge" text="" />
+            <ui:Label name="result-unlock" class="unlock-note" text="" />
             <ui:VisualElement class="result-row">
                 <ui:VisualElement class="stat"><ui:Label class="caption" text="BEST COMBO" /><ui:Label name="result-combo" class="value" text="0" /></ui:VisualElement>
                 <ui:VisualElement class="stat"><ui:Label class="caption" text="HIT RATE" /><ui:Label name="result-rate" class="value" text="0%" /></ui:VisualElement>
             </ui:VisualElement>
             <ui:VisualElement name="result-buttons" class="result-row">
+                <ui:Button name="btn-next" class="btn btn-primary grow hidden" text="MÀN TIẾP" />
                 <ui:Button name="btn-replay" class="btn btn-primary grow" text="CHƠI LẠI" />
                 <ui:Button name="btn-result-menu" class="btn grow" text="Về menu" />
             </ui:VisualElement>

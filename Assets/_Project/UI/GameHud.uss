@@ -553,3 +553,59 @@
     transition-timing-function: ease-out-back, ease-out;
 }
 .star.shown { scale: 1 1; opacity: 1; }
+
+/* ---------- level select (menu) ---------- */
+.level-cards {
+    flex-direction: row;
+    justify-content: center;
+    margin: 2px 0 0 0;
+}
+.level-card {
+    flex-grow: 1;
+    flex-basis: 0;
+    margin: 0 6px;
+    padding: 12px 10px;
+    border-width: 2px;
+    border-radius: 16px;
+    border-color: rgba(90, 210, 255, 0.3);
+    background-color: rgba(90, 210, 255, 0.08);
+    transition-property: scale, background-color, border-color;
+    transition-duration: 0.18s;
+    transition-timing-function: ease-out-back;
+}
+.level-card:hover { background-color: rgba(90, 210, 255, 0.2); }
+.level-card.selected {
+    border-color: rgb(255, 70, 200);
+    background-color: rgba(255, 70, 200, 0.2);
+    scale: 1.04 1.04;
+}
+.level-card.locked { background-color: rgba(255, 255, 255, 0.04); border-color: rgba(255, 255, 255, 0.16); }
+.level-card.locked .info-title, .level-card.locked .info-sub { opacity: 0.5; }
+.level-card.denied { border-color: rgb(255, 92, 92); background-color: rgba(255, 60, 60, 0.28); }
+.level-status {
+    color: rgb(80, 225, 255);
+    font-size: 17px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin: 6px 0 0 0;
+}
+.level-card.locked .level-status { color: rgb(255, 200, 110); }
+.hint.tight { margin-top: 8px; }
+#result-hint { white-space: normal; }
+
+/* ---------- level unlock (result) ---------- */
+.unlock-note {
+    color: rgb(160, 176, 214);
+    font-size: 18px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin: 4px 0 0 0;
+}
+.unlock-note.unlocked {
+    color: rgb(255, 230, 90);
+    font-size: 26px;
+    letter-spacing: 3px;
+    text-shadow: 0 0 16px rgba(255, 70, 200, 0.9);
+}

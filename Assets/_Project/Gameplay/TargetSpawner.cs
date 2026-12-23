@@ -56,7 +56,7 @@ public class TargetSpawner : MonoBehaviour
     // Load in Awake so the HUD / GameFlow see the level in their Start (Start order is not fixed).
     void Awake()
     {
-        if (levelFile != null) Level = LevelData.FromJson(levelFile.text);
+        if (levelFile != null) Level = LevelData.FromAsset(levelFile);
     }
 
     void Start()
@@ -71,6 +71,13 @@ public class TargetSpawner : MonoBehaviour
         Running = false;
         Finished = false;
         ClockMs = 0f;
+    }
+
+    // Switches to another level (GameFlow's level select); StartLevel launches it.
+    public void SetLevel(LevelData level)
+    {
+        StopLevel();
+        Level = level;
     }
 
     public void StartLevel()
