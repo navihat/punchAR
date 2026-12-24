@@ -24,10 +24,15 @@ public class GameAudio : MonoBehaviour
     public float hitPitchJitter = 0.06f;
 
     AudioSource src;
+    float shownSfx, previewAt;
+
+    float Volume => volume * GameSettings.SfxVolume;
 
     void Awake()
     {
         src = GetComponent<AudioSource>();
+        src.ignoreListenerPause = true;   // the volume preview also works on the pause screen
+        shownSfx = GameSettings.SfxVolume;
         src.playOnAwake = false;
         src.spatialBlend = 0f;
         if (hit == null) hit = Synth.Hit();
@@ -55,22 +60,31 @@ public class GameAudio : MonoBehaviour
         {
             case StrikeResult.Hit:
                 src.pitch = 1f + Random.Range(-hitPitchJitter, hitPitchJitter);
-                src.PlayOneShot(hit, volume);
+                src.PlayOneShot(hit, Volume);
                 src.pitch = 1f;
                 if (score != null && comboMilestoneEvery > 0 && score.Combo > 0 && score.Combo % comboMilestoneEvery == 0)
-                    src.PlayOneShot(comboMilestone, volume * 0.7f);
+                    src.PlayOneShot(comboMilestone, Volume * 0.7f);
                 break;
             case StrikeResult.Miss:
-                src.PlayOneShot(miss, volume * 0.8f);
+                src.PlayOneShot(miss, Volume * 0.8f);
                 break;
             case StrikeResult.WrongKind:
             case StrikeResult.WrongHand:
-                src.PlayOneShot(wrong, volume * 0.7f);
+                src.PlayOneShot(wrong, Volume * 0.7f);
                 break;
         }
     }
 
-    void OnFinished() => src.PlayOneShot(levelComplete, volume);
+    // Play a hit while the volume slider moves, so the player hears the new level.
+    void Update()
+    {
+        if (Mathf.Approximately(shownSfx, GameSettings.SfxVolume) || Time.unscaledTime < previewAt) return;
+        shownSfx = GameSettings.SfxVolume;
+        previewAt = Time.unscaledTime + 0.15f;
+        src.PlayOneShot(hit, Volume);
+    }
+
+    void OnFinished() => src.PlayOneShot(levelComplete, Volume);
 
     // Tiny synth for fallback clips.
     static class Synth

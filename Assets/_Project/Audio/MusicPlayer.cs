@@ -79,6 +79,7 @@ public class MusicPlayer : MonoBehaviour
             Resync(following.ClockMs);
         }
 
+        if (fadeFrom < 0f && src.isPlaying) src.volume = volume * GameSettings.MusicVolume;   // follows the slider
         if (fadeFrom >= 0f)
         {
             fadeT += Time.unscaledDeltaTime;
@@ -109,7 +110,7 @@ public class MusicPlayer : MonoBehaviour
         }
         if (clip == null) return;
         src.clip = clip;
-        src.volume = volume;
+        src.volume = volume * GameSettings.MusicVolume;
         src.time = 0f;
         src.Play();
     }

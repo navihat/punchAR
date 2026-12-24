@@ -42,6 +42,9 @@
             <ui:VisualElement class="legend-row"><ui:VisualElement name="swatch-palm" class="swatch" /><ui:Label class="legend-text" text="Xoè tay" /></ui:VisualElement>
         </ui:VisualElement>
 
+        <!-- Practice level: what to do now -->
+        <ui:Label name="hint-banner" class="glass hint-banner hidden" text="" picking-mode="Ignore" />
+
         <!-- Bottom center: big combo -->
         <ui:VisualElement name="combo-banner" class="combo-banner faded" picking-mode="Ignore">
             <ui:Label name="combo-big" class="combo-number" text="0" />
@@ -57,10 +60,9 @@
             <ui:Label class="menu-title" text="PUNCH AR" />
             <ui:Label class="info-sub" text="Đấm vỡ khối bằng tay thật trước webcam" />
             <ui:VisualElement class="divider" />
-            <ui:Label name="menu-level" class="info-title" text="" />
-            <ui:Label name="menu-level-sub" class="info-sub" text="" />
-            <ui:Label class="caption menu-best-caption" text="KỶ LỤC" />
-            <ui:Label name="menu-best" class="value" text="0" />
+            <!-- One card per level, added by GameHud -->
+            <ui:VisualElement name="level-cards" class="level-cards" />
+            <ui:Label name="menu-select-hint" class="hint tight" text="Chọn level: đấm tay trái / phải · phím T, 1, 2" />
             <ui:VisualElement class="divider" />
             <ui:Label class="howto" text="Hình bay bên nào, dùng tay bên đó. Màu hình cho biết cử chỉ:" />
             <ui:VisualElement class="legend-inline">
@@ -81,10 +83,11 @@
 
         <!-- Esc during play -->
         <ui:VisualElement name="pause" class="glass pause hidden">
-            <ui:Label class="result-title" text="TẠM DỪNG" />
+            <ui:Label name="pause-title" class="result-title" text="TẠM DỪNG" />
+            <ui:Label name="pause-note" class="info-sub hidden" text="" />
             <ui:Button name="btn-resume" class="btn btn-primary" text="TIẾP TỤC" />
             <ui:Button name="btn-pause-menu" class="btn" text="Về menu" />
-            <ui:Label class="hint" text="Esc tiếp tục · M về menu" />
+            <ui:Label name="pause-hint" class="hint" text="Esc tiếp tục · M về menu" />
         </ui:VisualElement>
 
         <!-- End of level -->
@@ -97,15 +100,39 @@
             <ui:VisualElement name="result-stars" class="stars" picking-mode="Ignore" />
             <ui:Label name="result-best" class="best-badge" text="" />
             <ui:Label name="result-rank" class="rank-badge" text="" />
+            <ui:Label name="result-unlock" class="unlock-note" text="" />
             <ui:VisualElement class="result-row">
                 <ui:VisualElement class="stat"><ui:Label class="caption" text="BEST COMBO" /><ui:Label name="result-combo" class="value" text="0" /></ui:VisualElement>
                 <ui:VisualElement class="stat"><ui:Label class="caption" text="HIT RATE" /><ui:Label name="result-rate" class="value" text="0%" /></ui:VisualElement>
             </ui:VisualElement>
+            <ui:Label name="result-latency" class="info-sub hidden" text="" />
             <ui:VisualElement name="result-buttons" class="result-row">
+                <ui:Button name="btn-next" class="btn btn-primary grow hidden" text="MÀN TIẾP" />
                 <ui:Button name="btn-replay" class="btn btn-primary grow" text="CHƠI LẠI" />
                 <ui:Button name="btn-result-menu" class="btn grow" text="Về menu" />
             </ui:VisualElement>
             <ui:Label name="result-hint" class="hint" text="Nhấn R để chơi lại" />
+        </ui:VisualElement>
+
+        <!-- Webcam status and settings (menu and pause) -->
+        <ui:VisualElement name="settings" class="glass settings hidden">
+            <ui:Label class="caption" text="WEBCAM" />
+            <ui:Label name="signal-text" class="info-sub" text="" />
+            <ui:VisualElement class="hands-row" picking-mode="Ignore">
+                <ui:VisualElement class="legend-row"><ui:VisualElement name="hand-left" class="dot" /><ui:Label class="legend-text" text="Tay trái" /></ui:VisualElement>
+                <ui:VisualElement class="legend-row"><ui:VisualElement name="hand-right" class="dot" /><ui:Label class="legend-text" text="Tay phải" /></ui:VisualElement>
+            </ui:VisualElement>
+            <ui:VisualElement class="divider" />
+            <ui:Label class="caption" text="NỀN" />
+            <ui:VisualElement class="toggle-row">
+                <ui:Button name="btn-bg-neon" class="btn toggle" focusable="false" text="Neon" />
+                <ui:Button name="btn-bg-ar" class="btn toggle" focusable="false" text="AR webcam" />
+            </ui:VisualElement>
+            <ui:Label name="bg-note" class="hint tight" text="Phím B để đổi" />
+            <ui:VisualElement class="divider" />
+            <ui:Label class="caption" text="ÂM LƯỢNG" />
+            <ui:VisualElement class="volume-row"><ui:Label class="legend-text volume-name" text="Nhạc" /><ui:Slider name="vol-music" class="volume" low-value="0" high-value="100" focusable="false" /></ui:VisualElement>
+            <ui:VisualElement class="volume-row"><ui:Label class="legend-text volume-name" text="Hiệu ứng" /><ui:Slider name="vol-sfx" class="volume" low-value="0" high-value="100" focusable="false" /></ui:VisualElement>
         </ui:VisualElement>
 
         <ui:Label name="fever-banner" class="fever-banner" text="FEVER!" picking-mode="Ignore" />

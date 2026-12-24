@@ -13,7 +13,13 @@ public static class SandboxThaoBuilder
 {
     const string ScenePath = "Assets/Scenes/Sandbox_Thao.unity";
     const string MatFolder = "Assets/_Project/Gameplay/Materials";
-    const string LevelPath = "Assets/_Project/Gameplay/Levels/level01.json";
+    // In unlock order (GameFlow); each file's unlockScore is the best score needed on the one before.
+    static readonly string[] LevelPaths =
+    {
+        "Assets/_Project/Gameplay/Levels/level00.json",   // practice
+        "Assets/_Project/Gameplay/Levels/level01.json",
+        "Assets/_Project/Gameplay/Levels/level02.json",
+    };
     const string HudPanelPath = "Assets/_Project/UI/HudPanelSettings.asset";
     const string HudUxmlPath = "Assets/_Project/UI/GameHud.uxml";
     const string ModelFolder = "Assets/_Project/Gameplay/Models/Kenney";
@@ -33,7 +39,12 @@ public static class SandboxThaoBuilder
             !EditorUtility.DisplayDialog("Sandbox_Thao", $"{ScenePath} already exists. Rebuild it from scratch?", "Rebuild", "Cancel"))
             return;
         if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+        BuildScene();
+    }
 
+    // Without the prompts; replaces the open scene.
+    public static void BuildScene()
+    {
         var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
         BuildGameplay();
 
@@ -82,7 +93,8 @@ public static class SandboxThaoBuilder
         var spawner = spawnerGo.AddComponent<TargetSpawner>();
         spawner.judge = judge;
         spawner.targetMaterial = matTarget;
-        spawner.levelFile = AssetDatabase.LoadAssetAtPath<TextAsset>(LevelPath);
+        var levels = System.Array.ConvertAll(LevelPaths, p => AssetDatabase.LoadAssetAtPath<TextAsset>(p));
+        spawner.levelFile = levels[1];   // GameFlow also starts on the first level that is not practice
 
         var receiverGo = new GameObject("UdpReceiver");
         var receiver = receiverGo.AddComponent<UdpReceiver>();
@@ -124,6 +136,7 @@ public static class SandboxThaoBuilder
 
         var fever = gameplay.AddComponent<FeverMode>();
         fever.score = score;
+        fever.spawner = spawner;
 
         var volume = new GameObject("PostFX").AddComponent<Volume>();
         volume.isGlobal = true;
@@ -140,7 +153,20 @@ public static class SandboxThaoBuilder
         flow.score = score;
         flow.judge = judge;
         flow.music = music;
+        flow.levelFiles = levels;
+        flow.autoPlayer = auto;
+        var signal = gameplay.AddComponent<PlayerSignal>();
+        signal.receiver = receiver;
+        flow.signal = signal;
         spawner.spawnOnStart = false;   // GameFlow starts the level from the menu
+
+        // ---- Hit rate per finished run, as CSV for the report ----
+        var exporter = gameplay.AddComponent<HitRateExporter>();
+        exporter.spawner = spawner;
+        exporter.judge = judge;
+        exporter.score = score;
+        exporter.gameManager = gm;
+        exporter.autoPlayer = auto;
 
         // ---- HUD (UI Toolkit) and sounds ----
         var hudGo = new GameObject("HUD");
@@ -154,6 +180,8 @@ public static class SandboxThaoBuilder
         hud.flow = flow;
         hud.fever = fever;
         hud.cam = cam;
+        hud.signal = signal;
+        hud.exporter = exporter;
 
         var audio = new GameObject("GameAudio").AddComponent<GameAudio>();
         audio.judge = judge;
@@ -164,7 +192,7 @@ public static class SandboxThaoBuilder
         var env = new GameObject("Environment").transform;
         float len = spawner.spawnZ + 5f;
 
-        Box("Track", env, new Vector3(0f, -0.05f, len / 2f), new Vector3(2.4f, 0.1f, len), matTrack);
+        var track = Box("Track", env, new Vector3(0f, -0.05f, len / 2f), new Vector3(2.4f, 0.1f, len), matTrack);
         Glow(Box("CenterLine", env, new Vector3(0f, 0.005f, len / 2f), new Vector3(0.025f, 0.01f, len), neonPink));
         Glow(Box("EdgeLeft", env, new Vector3(-1.2f, 0.005f, len / 2f), new Vector3(0.04f, 0.01f, len), neonBlue));
         Glow(Box("EdgeRight", env, new Vector3(1.2f, 0.005f, len / 2f), new Vector3(0.04f, 0.01f, len), neonRed));
@@ -214,22 +242,42 @@ public static class SandboxThaoBuilder
             else { launcherAnim.barrelRight = barrel.transform; launcherAnim.flashRight = flashR; }
         }
 
-        BuildArena(env, spawner, fever, len, matGround, matPillar, matBackdrop, matGlow, gridLine, sunMat);
+        var arena = BuildArena(env, spawner, fever, len, matGround, matPillar, matBackdrop, matGlow, gridLine, sunMat);
+
+        // Neon arena <-> webcam background (AR)
+        var background = gameplay.AddComponent<BackgroundMode>();
+        background.arena = arena;
+        background.track = track.GetComponent<Renderer>();
+        background.trackAr = Mat("TrackAR", new Color(0.03f, 0.035f, 0.06f, 0.4f), smoothness: 0.85f, transparent: true);
+        hud.background = background;
 
         // Hit zones: a translucent box per lane between hitZoneNearZ and hitZoneFarZ
         float zoneDepth = judge.hitZoneFarZ - judge.hitZoneNearZ;
         float zoneZ = (judge.hitZoneFarZ + judge.hitZoneNearZ) / 2f;
         var zones = new GameObject("HitZones").transform;
         zones.SetParent(env, false);
-        Box("HitZone_Left", zones, new Vector3(-spawner.laneX, spawner.laneY, zoneZ), new Vector3(0.8f, 0.8f, zoneDepth), matZoneLeft);
-        Box("HitZone_Right", zones, new Vector3(spawner.laneX, spawner.laneY, zoneZ), new Vector3(0.8f, 0.8f, zoneDepth), matZoneRight);
+        var zoneLeft = Box("HitZone_Left", zones, new Vector3(-spawner.laneX, spawner.laneY, zoneZ), new Vector3(0.8f, 0.8f, zoneDepth), matZoneLeft);
+        var zoneRight = Box("HitZone_Right", zones, new Vector3(spawner.laneX, spawner.laneY, zoneZ), new Vector3(0.8f, 0.8f, zoneDepth), matZoneRight);
+
+        // Timing cue: Duy's HitZoneDisplay colours the boxes as a target approaches,
+        // HitZoneGlow adds the neon frame and the aim ring that closes at the zone centre.
+        var display = new SerializedObject(zones.gameObject.AddComponent<PunchAR.Targets.HitZoneDisplay>());
+        display.FindProperty("spawner").objectReferenceValue = spawner;
+        display.FindProperty("leftMarker").objectReferenceValue = zoneLeft.GetComponent<MeshRenderer>();
+        display.FindProperty("rightMarker").objectReferenceValue = zoneRight.GetComponent<MeshRenderer>();
+        display.ApplyModifiedPropertiesWithoutUndo();
+        var zoneGlow = zones.gameObject.AddComponent<HitZoneGlow>();
+        zoneGlow.spawner = spawner;
+        zoneGlow.lineMaterial = matGlow;
+        zoneGlow.leftColor = NeonBlue;
+        zoneGlow.rightColor = NeonRed;
 
         foreach (var c in env.GetComponentsInChildren<Collider>()) Object.DestroyImmediate(c);
     }
 
     // Surroundings: ground, pillars with lane-coloured neon strips, arches over the track and a
     // skyline far behind the launcher. The neon strips pulse on the music beat (BeatPulse).
-    static void BuildArena(Transform env, TargetSpawner spawner, FeverMode fever, float len,
+    static GameObject BuildArena(Transform env, TargetSpawner spawner, FeverMode fever, float len,
                            Material ground, Material pillar, Material backdrop, Material glow,
                            Material gridLine, Material sun)
     {
@@ -329,6 +377,7 @@ public static class SandboxThaoBuilder
         pulse.strips = strips.ToArray();
         pulse.colors = colors.ToArray();
         pulse.fever = fever;
+        return arena.gameObject;
     }
 
     // Instantiates a model from ModelFolder (an .obj with its bottom at y = 0) and swaps each

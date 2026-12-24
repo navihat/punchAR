@@ -43,11 +43,23 @@ public class StrikeJudge : MonoBehaviour
     [Range(0f, 1f)] public float greatWithin = 0.7f;
 
     public int Perfects { get; private set; }
+
+    // Timing of the last hit against the zone centre, latency compensated (ms, > 0 = late).
+    public float LastOffsetMs { get; private set; }
+
+    // Set by GameFlow while the game is paused: strikes are still reported (as Ignored, so a gesture
+    // can resume the game) but no longer hit the frozen targets.
+    public bool Paused { get; set; }
     public void ResetGrades() => Perfects = 0;
 
     public StrikeResult OnStrike(string hand, string kind)
     {
         if (kind == StrikeKinds.Block) return StrikeResult.Ignored;
+        if (Paused)
+        {
+            Apply(StrikeResult.Ignored, hand, kind);
+            return StrikeResult.Ignored;
+        }
 
         Target own = NearestInZone(hand);
         StrikeResult result;
@@ -77,6 +89,7 @@ public class StrikeJudge : MonoBehaviour
 
     public StrikeResult OnBlock()
     {
+        if (Paused) return StrikeResult.Ignored;
         Target left = NearestInZone(StrikeKinds.Left);
         Target right = NearestInZone(StrikeKinds.Right);
         if (left != null && right != null && left.BlockPartner == right)
@@ -114,7 +127,9 @@ public class StrikeJudge : MonoBehaviour
     {
         float center = (hitZoneNearZ + hitZoneFarZ) / 2f;
         float half = Mathf.Max(0.01f, (hitZoneFarZ - hitZoneNearZ) / 2f);
-        float off = Mathf.Abs(ZAtStrike(t) - center) / half;
+        float ahead = ZAtStrike(t) - center;
+        LastOffsetMs = -ahead / Mathf.Max(0.01f, t.Speed) * 1000f;
+        float off = Mathf.Abs(ahead) / half;
         return off <= perfectWithin ? HitGrade.Perfect : off <= greatWithin ? HitGrade.Great : HitGrade.Good;
     }
 

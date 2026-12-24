@@ -553,3 +553,135 @@
     transition-timing-function: ease-out-back, ease-out;
 }
 .star.shown { scale: 1 1; opacity: 1; }
+
+/* ---------- level select (menu) ---------- */
+.level-cards {
+    flex-direction: row;
+    justify-content: center;
+    margin: 2px 0 0 0;
+}
+.level-card {
+    flex-grow: 1;
+    flex-basis: 0;
+    margin: 0 6px;
+    padding: 12px 10px;
+    border-width: 2px;
+    border-radius: 16px;
+    border-color: rgba(90, 210, 255, 0.3);
+    background-color: rgba(90, 210, 255, 0.08);
+    transition-property: scale, background-color, border-color;
+    transition-duration: 0.18s;
+    transition-timing-function: ease-out-back;
+}
+.level-card:hover { background-color: rgba(90, 210, 255, 0.2); }
+.level-card.selected {
+    border-color: rgb(255, 70, 200);
+    background-color: rgba(255, 70, 200, 0.2);
+    scale: 1.04 1.04;
+}
+.level-card.locked { background-color: rgba(255, 255, 255, 0.04); border-color: rgba(255, 255, 255, 0.16); }
+.level-card.locked .info-title, .level-card.locked .info-sub { opacity: 0.5; }
+.level-card.denied { border-color: rgb(255, 92, 92); background-color: rgba(255, 60, 60, 0.28); }
+.level-status {
+    color: rgb(80, 225, 255);
+    font-size: 17px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin: 6px 0 0 0;
+}
+.level-card.locked .level-status { color: rgb(255, 200, 110); }
+.hint.tight { margin-top: 8px; }
+#result-hint { white-space: normal; }
+
+/* ---------- level unlock (result) ---------- */
+.unlock-note {
+    color: rgb(160, 176, 214);
+    font-size: 18px;
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    white-space: normal;
+    margin: 4px 0 0 0;
+}
+.unlock-note.unlocked {
+    color: rgb(255, 230, 90);
+    font-size: 26px;
+    letter-spacing: 3px;
+    text-shadow: 0 0 16px rgba(255, 70, 200, 0.9);
+}
+
+/* ---------- wider menu: three level cards ---------- */
+.menu { left: 30%; right: 30%; padding: 26px 28px; }
+.level-card { padding: 12px 8px; }
+
+/* The result card has its own numbers: hide the in-game panels behind it. */
+.in-result #top-bar,
+.in-result #score-panel,
+.in-result #combo-banner,
+.in-pause #score-panel { display: none; }
+
+/* ---------- practice hint ---------- */
+.hint-banner {
+    position: absolute;
+    top: 126px;
+    left: 22%;
+    right: 22%;
+    padding: 14px 24px;
+    color: rgb(240, 246, 255);
+    font-size: 30px;
+    -unity-text-align: middle-center;
+    white-space: normal;
+}
+
+/* ---------- webcam status and settings ---------- */
+.settings {
+    position: absolute;
+    top: 9%;
+    left: 3%;
+    width: 24%;
+    padding: 18px 20px;
+}
+.in-pause .settings { top: 126px; }   /* below the progress bar */
+.settings .caption { margin-bottom: 6px; }
+#signal-text { white-space: normal; }
+#signal-text.ok { color: rgb(120, 240, 150); }
+#signal-text.lost { color: rgb(255, 200, 110); }
+.hands-row, .toggle-row {
+    flex-direction: row;
+    justify-content: center;
+}
+.dot {
+    width: 16px;
+    height: 16px;
+    border-radius: 8px;
+    margin-right: 10px;
+    background-color: rgba(255, 255, 255, 0.16);
+}
+.dot.on { background-color: rgb(120, 240, 150); }
+.toggle {
+    flex-grow: 1;
+    flex-basis: 0;
+    font-size: 18px;
+    padding: 8px 6px;
+    margin: 0 4px;
+}
+.toggle.active { background-color: rgb(255, 70, 200); color: rgb(255, 255, 255); }
+.volume-row {
+    flex-direction: row;
+    align-items: center;
+    margin: 4px 4px;
+}
+.volume-name { width: 92px; }
+.volume { flex-grow: 1; margin: 0; }
+.volume .unity-base-slider__tracker {
+    background-color: rgba(90, 210, 255, 0.25);
+    border-width: 0;
+    border-radius: 3px;
+}
+.volume .unity-base-slider__dragger {
+    background-color: rgb(80, 225, 255);
+    border-width: 0;
+    border-radius: 6px;
+}
+#pause-note { font-size: 20px; color: rgb(255, 200, 110); margin-top: 8px; }
+#result-latency { margin-top: 8px; color: rgb(80, 225, 255); }
