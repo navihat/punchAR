@@ -90,7 +90,7 @@ public static class SandboxDuyBuilder
             if (vis != null)
             {
                 var soVis = new SerializedObject(vis);
-                soVis.FindProperty("useCameraViewportMapping").boolValue = false;
+                soVis.FindProperty("useFixedPlayArea").boolValue = false;
                 soVis.FindProperty("playWidth").floatValue = 1.8f;
                 soVis.FindProperty("playHeight").floatValue = 1.2f;
                 soVis.FindProperty("centerY").floatValue = 1.3f;

@@ -19,7 +19,7 @@ namespace PunchAR.Hand3D
         [SerializeField] private bool showHud = true;
         [SerializeField] private bool drawSceneSkeleton = true;
         [SerializeField] private bool showWebcamSkeleton2D = true;
-        [SerializeField] private bool showVirtualHandSkeleton = true;
+        [SerializeField] private bool showVirtualHandSkeleton = false;
         [SerializeField] private float hudScale = 1.25f;
         [SerializeField] private float worldSkeletonScale = 2.0f;
 
@@ -215,9 +215,9 @@ namespace PunchAR.Hand3D
                 if (cam != null)
                 {
                     if (_provider.LeftHand.isTracked)
-                        DrawVirtualHandRigOverlay(visualizer.leftHandRig, cam, new Color(0.15f, 0.95f, 1f, 0.95f));
+                        DrawVirtualHandRigOverlay(visualizer.leftHandRig, _provider.LeftHand.palmPos, cam, new Color(0.15f, 0.95f, 1f, 0.95f));
                     if (_provider.RightHand.isTracked)
-                        DrawVirtualHandRigOverlay(visualizer.rightHandRig, cam, new Color(1f, 0.92f, 0.15f, 0.95f));
+                        DrawVirtualHandRigOverlay(visualizer.rightHandRig, _provider.RightHand.palmPos, cam, new Color(1f, 0.92f, 0.15f, 0.95f));
                 }
             }
 
@@ -374,7 +374,7 @@ namespace PunchAR.Hand3D
             GUI.color = original;
         }
 
-        private void DrawVirtualHandRigOverlay(HandRigConfig rig, Camera cam, Color color)
+        private void DrawVirtualHandRigOverlay(HandRigConfig rig, Vector2 rawPalm, Camera cam, Color color)
         {
             if (_lineTex == null || rig == null || rig.root == null || !rig.root.gameObject.activeInHierarchy) return;
 
@@ -392,6 +392,16 @@ namespace PunchAR.Hand3D
             ConnectTransformsGui(cam, rig.ring, rig.pinky, 0, color);
 
             DrawJointDot(wristPt, 4.5f, Color.white);
+
+            // Tâm vòng vuông là điểm 9 thô từ UDP, độc lập với phép chiếu của mô hình.
+            Vector3 screen = cam.ViewportToScreenPoint(new Vector3(rawPalm.x, rawPalm.y, 0f));
+            Vector2 center = new Vector2(screen.x, Screen.height - screen.y);
+            Vector2 dx = Vector2.right * 8f;
+            Vector2 dy = Vector2.up * 8f;
+            DrawGuiLine(center - dx - dy, center + dx - dy, color, 2f);
+            DrawGuiLine(center - dx + dy, center + dx + dy, color, 2f);
+            DrawGuiLine(center - dx - dy, center - dx + dy, color, 2f);
+            DrawGuiLine(center + dx - dy, center + dx + dy, color, 2f);
         }
 
         private void DrawRigFingerChain(Camera cam, Vector2 wristPt, Transform[] chain, float tipRatio, Color color)
